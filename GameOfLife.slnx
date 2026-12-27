@@ -1,0 +1,6 @@
+<Solution>
+  <Configurations>
+    <Platform Name="x64" />
+  </Configurations>
+    <Project Path="GameOfLife.vcxproj" Id="b7d3b796-61dd-5cbe-9441-4cb8b323c10e" />
+</Solution>
