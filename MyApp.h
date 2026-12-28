@@ -79,10 +79,14 @@ protected:
 	std::size_t m_gridDataRowCount = 0;
 	std::size_t m_gridWidth = 0;
 	std::size_t m_gridHeight = 0;
+	double m_cellUpdateAccumulator = 0.0;
 	glm::vec2 m_firstGridPosition;
 	float m_cellCenterHeight;
 	std::vector<std::uint64_t> m_gridCellStates;
 	std::vector<glm::vec3> m_cellInstancePositions;
+
+	std::uint64_t CellUpdate(std::size_t row, std::size_t wordX) const;
+	void UpdateCellStates();
 
 	void SetCommonUniforms();
 	void DrawObject(OGLObject& obj, const glm::mat4& world);

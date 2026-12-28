@@ -15,6 +15,7 @@ namespace
 {
 	constexpr std::size_t cellsPerWord = 64;
 	constexpr float gridCellSize = 50.0f;
+	constexpr double cellUpdateIntervalInSeconds = 1.0;
 }
 
 CMyApp::CMyApp() :
@@ -25,8 +26,10 @@ CMyApp::CMyApp() :
 
 	m_cellCenterHeight = gridCellSize / 2.0 + 1.0;
 	ResizeGridData();
-	m_gridCellStates[0] |= std::uint64_t{1} << 0;
-	m_gridCellStates[0] |= std::uint64_t{1} << 1;
+	m_gridCellStates[11] |= std::uint64_t{1} << 5;
+	m_gridCellStates[13] |= std::uint64_t{1} << 4;
+	m_gridCellStates[13] |= std::uint64_t{1} << 5;
+	m_gridCellStates[13] |= std::uint64_t{1} << 6;
 }
 
 void CMyApp::SetGridDataColumnCount(std::size_t dataColumnCount)
@@ -261,6 +264,90 @@ void CMyApp::Update(const SUpdateInfo& updateInfo)
 {
 	m_ElapsedTimeInSec = updateInfo.ElapsedTimeInSec;
 	m_cameraManipulator.Update(updateInfo.DeltaTimeInSec);
+
+	m_cellUpdateAccumulator += updateInfo.DeltaTimeInSec;
+	while (m_cellUpdateAccumulator >= cellUpdateIntervalInSeconds)
+	{
+		UpdateCellStates();
+		m_cellUpdateAccumulator -= cellUpdateIntervalInSeconds;
+	}
+}
+
+std::uint64_t CMyApp::CellUpdate(std::size_t row, std::size_t wordX) const
+{
+	const std::size_t previousRow = row == 0 ? m_gridHeight - 1 : row - 1;
+	const std::size_t nextRow = row + 1 == m_gridHeight ? 0 : row + 1;
+	const std::size_t previousWordX = wordX == 0 ? m_gridDataColumnCount - 1 : wordX - 1;
+	const std::size_t nextWordX = wordX + 1 == m_gridDataColumnCount ? 0 : wordX + 1;
+
+	const auto getWord = [this](std::size_t wordRow, std::size_t wordColumn)
+	{
+		return m_gridCellStates[wordRow * m_gridDataColumnCount + wordColumn];
+	};
+	const auto shiftLeft = [](std::uint64_t word, std::uint64_t previousWord)
+	{
+		return (word << 1) | (previousWord >> (cellsPerWord - 1));
+	};
+	const auto shiftRight = [](std::uint64_t word, std::uint64_t nextWord)
+	{
+		return (word >> 1) | (nextWord << (cellsPerWord - 1));
+	};
+
+	const std::uint64_t above = getWord(previousRow, wordX);
+	const std::uint64_t aboveLeft = shiftLeft(above, getWord(previousRow, previousWordX));
+	const std::uint64_t aboveRight = shiftRight(above, getWord(previousRow, nextWordX));
+	const std::uint64_t current = getWord(row, wordX);
+	const std::uint64_t currentLeft = shiftLeft(current, getWord(row, previousWordX));
+	const std::uint64_t currentRight = shiftRight(current, getWord(row, nextWordX));
+	const std::uint64_t below = getWord(nextRow, wordX);
+	const std::uint64_t belowLeft = shiftLeft(below, getWord(nextRow, previousWordX));
+	const std::uint64_t belowRight = shiftRight(below, getWord(nextRow, nextWordX));
+
+	std::uint64_t ones = 0;
+	std::uint64_t twos = 0;
+	std::uint64_t fours = 0;
+	std::uint64_t eights = 0;
+	const auto addNeighbors = [&](std::uint64_t neighbors)
+	{
+		const std::uint64_t carryToTwos = ones & neighbors;
+		ones ^= neighbors;
+		const std::uint64_t carryToFours = twos & carryToTwos;
+		twos ^= carryToTwos;
+		const std::uint64_t carryToEights = fours & carryToFours;
+		fours ^= carryToFours;
+		eights ^= carryToEights;
+	};
+
+	addNeighbors(aboveLeft);
+	addNeighbors(above);
+	addNeighbors(aboveRight);
+	addNeighbors(currentLeft);
+	addNeighbors(currentRight);
+	addNeighbors(belowLeft);
+	addNeighbors(below);
+	addNeighbors(belowRight);
+
+	const std::uint64_t exactlyTwo = ~ones & twos & ~fours & ~eights;
+	const std::uint64_t exactlyThree = ones & twos & ~fours & ~eights;
+	return exactlyThree | (current & exactlyTwo);
+}
+
+void CMyApp::UpdateCellStates()
+{
+	if (m_gridDataColumnCount == 0 || m_gridHeight == 0)
+	{
+		return;
+	}
+
+	std::vector<std::uint64_t> nextGrid(m_gridCellStates.size());
+	for (std::size_t row = 0; row < m_gridHeight; ++row)
+	{
+		for (std::size_t wordX = 0; wordX < m_gridDataColumnCount; ++wordX)
+		{
+			nextGrid[row * m_gridDataColumnCount + wordX] = CellUpdate(row, wordX);
+		}
+	}
+	m_gridCellStates.swap(nextGrid);
 }
 
 void CMyApp::SetCommonUniforms()
