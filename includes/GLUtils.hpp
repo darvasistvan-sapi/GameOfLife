@@ -103,6 +103,10 @@ struct VertexAttributeDescriptor
     GLuint strideInBytes = 0;
 	GLint  numberOfComponents = 0;
 	GLenum glType = GL_NONE;
+	GLuint bindingIndex = 0;
+	GLuint bufferID = 0;
+	GLsizei bindingStrideInBytes = 0;
+	GLuint bindingDivisor = 0;
 };
 
 // Segédfüggvények 
@@ -138,13 +142,29 @@ template <typename VertexT>
 	glCreateVertexArrays(1, &meshGPU.vaoID);
 	// a frissen generált VAO beallítasa aktívnak 
 
-	glVertexArrayVertexBuffer( meshGPU.vaoID, 0, meshGPU.vboID, 0, sizeof( VertexT ) );
-
 	// attribútumok beállítása 
 	for ( const auto& vertexAttrDesc: vertexAttrDescList )
 	{
+		const GLuint bufferID = vertexAttrDesc.bufferID == 0 ? meshGPU.vboID : vertexAttrDesc.bufferID;
+		const GLsizei bindingStride = vertexAttrDesc.bindingStrideInBytes == 0
+			? static_cast<GLsizei>(sizeof(VertexT))
+			: vertexAttrDesc.bindingStrideInBytes;
+		glVertexArrayVertexBuffer(
+			meshGPU.vaoID,
+			vertexAttrDesc.bindingIndex,
+			bufferID,
+			0,
+			bindingStride);
+		glVertexArrayBindingDivisor(
+			meshGPU.vaoID,
+			vertexAttrDesc.bindingIndex,
+			vertexAttrDesc.bindingDivisor);
+
 		glEnableVertexArrayAttrib( meshGPU.vaoID, vertexAttrDesc.index ); // engedélyezzük az attribútumot 
-		glVertexArrayAttribBinding( meshGPU.vaoID, vertexAttrDesc.index, 0 ); // melyik VBO-ból olvassa az adatokat 
+		glVertexArrayAttribBinding(
+			meshGPU.vaoID,
+			vertexAttrDesc.index,
+			vertexAttrDesc.bindingIndex); // melyik VBO-ból olvassa az adatokat 
 
         switch ( vertexAttrDesc.glType )
         {

@@ -46,8 +46,8 @@ private:
 	glm::mat4	m_viewMatrix;
 
 	// Projekciós paraméterek. 
-	float m_zNear =    0.01f;
-	float m_zFar  = 1000.0f;
+	float m_zNear = 1.5f;
+	float m_zFar  = 20000.0f;
 
 	float m_angle = glm::radians( 27.0f );
 	float m_aspect = 1.0f;

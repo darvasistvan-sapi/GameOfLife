@@ -3,11 +3,70 @@
 #include "SDL_GLDebugMessageCallback.h"
 
 #include <imgui.h>
+#include <algorithm>
+#include <bit>
+#include <stdexcept>
 
 #include "GeometryUtils.h"
 
-CMyApp::CMyApp() : m_cameraManipulator(m_camera)
+using namespace std;
+
+namespace
 {
+	constexpr std::size_t cellsPerWord = 64;
+	constexpr float gridCellSize = 50.0f;
+}
+
+CMyApp::CMyApp() :
+	m_cameraManipulator(m_camera)
+{
+	m_gridDataColumnCount = 2;
+	m_gridDataRowCount = 2;
+
+	m_cellCenterHeight = gridCellSize / 2.0 + 1.0;
+	ResizeGridData();
+	m_gridCellStates[0] |= std::uint64_t{1} << 0;
+	m_gridCellStates[0] |= std::uint64_t{1} << 1;
+}
+
+void CMyApp::SetGridDataColumnCount(std::size_t dataColumnCount)
+{
+	m_gridDataColumnCount = dataColumnCount;
+	ResizeGridData();
+}
+
+void CMyApp::SetGridDataRowCount(std::size_t dataRowCount)
+{
+	m_gridDataRowCount = dataRowCount;
+	ResizeGridData();
+}
+
+void CMyApp::ResizeGridData()
+{
+	const std::size_t oldColumnCount = m_gridWidth / cellsPerWord;
+	const std::size_t oldRowCount = m_gridHeight;
+	const std::size_t newGridWidth = m_gridDataColumnCount * cellsPerWord;
+	const std::size_t newGridHeight = m_gridDataRowCount * cellsPerWord;
+	std::vector<std::uint64_t> resizedGrid(m_gridDataColumnCount * newGridHeight, 0);
+
+	m_firstGridPosition = glm::vec2(
+		(0.5f - static_cast<float>(newGridWidth) / 2.0f) * gridCellSize,
+		(0.5f - static_cast<float>(newGridHeight) / 2.0f) * gridCellSize);
+
+	const std::size_t rowsToPreserve = std::min(oldRowCount, newGridHeight);
+	const std::size_t columnsToPreserve = std::min(oldColumnCount, m_gridDataColumnCount);
+	for (std::size_t row = 0; row < rowsToPreserve; ++row)
+	{
+		for (std::size_t column = 0; column < columnsToPreserve; ++column)
+		{
+			resizedGrid[row * m_gridDataColumnCount + column] =
+				m_gridCellStates[row * oldColumnCount + column];
+		}
+	}
+
+	m_gridWidth = newGridWidth;
+	m_gridHeight = newGridHeight;
+	m_gridCellStates.swap(resizedGrid);
 }
 
 CMyApp::~CMyApp()
@@ -42,19 +101,81 @@ void CMyApp::CleanShaders()
 
 void CMyApp::InitGeometry()
 {
+	glCreateBuffers(1, &m_cellInstanceBufferID);
+	const glm::vec3 zeroPosition(0.0f);
+	glNamedBufferData(
+		m_cellInstanceBufferID,
+		sizeof(zeroPosition),
+		&zeroPosition,
+		GL_DYNAMIC_DRAW);
+
 	const std::initializer_list<VertexAttributeDescriptor> vertexAttributeList =
 	{
 		{ 0, offsetof(Vertex, position), 3, GL_FLOAT },
 		{ 1, offsetof(Vertex, normal), 3, GL_FLOAT },
 		{ 2, offsetof(Vertex, texcoord), 2, GL_FLOAT },
+		{ 3, 0, 3, GL_FLOAT, 1, m_cellInstanceBufferID, static_cast<GLsizei>(sizeof(glm::vec3)), 1 },
 	};
 
-	m_cellGPU = CreateGLObjectFromMesh(createCube(glm::vec3(0, 0, 0), glm::vec3(30, 30, 30)), vertexAttributeList);
+	MeshObject<Vertex> grid = createQuad(
+		glm::vec2(0.0f),
+		glm::vec2(m_gridWidth * gridCellSize, m_gridHeight * gridCellSize)
+	);
+	for (Vertex& vertex : grid.vertexArray)
+	{
+		vertex.texcoord.x *= m_gridWidth;
+		vertex.texcoord.y *= m_gridHeight;
+	}
+	m_gridGPU = CreateGLObjectFromMesh(grid, vertexAttributeList);
+
+	const MeshObject<Vertex> cell = createCube(glm::vec3(0.0f), glm::vec3(gridCellSize));
+	m_cellGPU = CreateGLObjectFromMesh(cell, vertexAttributeList);
 }
 
 void CMyApp::CleanGeometry()
 {
+	CleanOGLObject(m_gridGPU);
 	CleanOGLObject(m_cellGPU);
+	if (m_cellInstanceBufferID != 0)
+	{
+		glDeleteBuffers(1, &m_cellInstanceBufferID);
+		m_cellInstanceBufferID = 0;
+	}
+}
+
+void CMyApp::DrawCells()
+{
+	m_cellInstancePositions.clear();
+	m_cellInstancePositions.emplace_back(0.0f);
+
+	for (std::size_t y = 0; y < m_gridHeight; ++y)
+	{
+		for (std::size_t wordX = 0; wordX < m_gridDataColumnCount; ++wordX)
+		{
+			const std::size_t wordIndex = y * m_gridDataColumnCount + wordX;
+			std::uint64_t liveCells = m_gridCellStates[wordIndex];
+			while (liveCells != 0)
+			{
+				const std::size_t lowestOneBitIndex = static_cast<std::size_t>(std::countr_zero(liveCells));
+				const std::size_t x = wordX * cellsPerWord + lowestOneBitIndex;
+
+				const float cellX = static_cast<float>(x) * gridCellSize + m_firstGridPosition.x;
+				const float cellZ = static_cast<float>(y) * gridCellSize + m_firstGridPosition.y;
+				m_cellInstancePositions.emplace_back(cellX, m_cellCenterHeight, cellZ);
+
+				// Set the lowest 1 bit to 0
+				liveCells &= liveCells - 1;
+			}
+		}
+	}
+
+	m_cellInstanceCount = static_cast<GLsizei>(m_cellInstancePositions.size() - 1);
+	glNamedBufferData(
+		m_cellInstanceBufferID,
+		static_cast<GLsizeiptr>(m_cellInstancePositions.size() * sizeof(glm::vec3)),
+		m_cellInstancePositions.data(),
+		GL_DYNAMIC_DRAW);
+	DrawInstancedObject(m_cellGPU, glm::identity<glm::mat4>(), m_cellInstanceCount, 1);
 }
 
 GLuint CMyApp::CreateTexture(const char* imagePath)
@@ -92,12 +213,14 @@ void CMyApp::InitTextures()
 	glSamplerParameteri(m_SamplerID, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
 	glSamplerParameteri(m_SamplerID, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
 
-	m_cellTextureID = CreateTexture("Assets/Table_Cell_Texture.png");
+	m_gridCellTextureID = CreateTexture("Assets/Grid_Cell_Texture.png");
+	m_cellTextureID = CreateTexture("Assets/Cell_Texture.png");
 }
 
 void CMyApp::CleanTextures()
 {
 	glDeleteTextures(1, &m_cellTextureID);
+	glDeleteTextures(1, &m_gridCellTextureID);
 	glDeleteSamplers(1, &m_SamplerID);
 }
 
@@ -117,7 +240,7 @@ bool CMyApp::Init()
 	glEnable(GL_DEPTH_TEST);
 
 	m_camera.SetView(
-		glm::vec3(0.0, 60.0, 150.0),  // eye
+		glm::vec3(5000.0, 5000.0, 5000.0),  // eye
 		glm::vec3(0.0, 0.0, 0.0),  // at
 		glm::vec3(0.0, 1.0, 0.0) // up
 	);
@@ -154,6 +277,14 @@ void CMyApp::DrawObject(OGLObject& obj, const glm::mat4& world)
 	glDrawElements(GL_TRIANGLES, obj.count, GL_UNSIGNED_INT, nullptr);
 }
 
+void CMyApp::DrawInstancedObject(OGLObject& obj, const glm::mat4& world, GLsizei instanceCount, GLuint baseInstance)
+{
+	glUniformMatrix4fv(ul("world"), 1, GL_FALSE, glm::value_ptr(world));
+	glUniformMatrix4fv(ul("worldInvTransp"), 1, GL_FALSE, glm::value_ptr(glm::transpose(glm::inverse(world))));
+	glBindVertexArray(obj.vaoID);
+	glDrawElementsInstancedBaseInstance(GL_TRIANGLES, obj.count, GL_UNSIGNED_INT, nullptr, instanceCount, baseInstance);
+}
+
 void CMyApp::Render()
 {
 	glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
@@ -162,8 +293,12 @@ void CMyApp::Render()
 
 	SetCommonUniforms();
 
+	glBindSampler(0, m_SamplerID);
+	glBindTextureUnit(0, m_gridCellTextureID);
+	DrawObject(m_gridGPU, glm::identity<glm::mat4>());
+
 	glBindTextureUnit(0, m_cellTextureID);
-	DrawObject(m_cellGPU, glm::identity<glm::mat4>());
+	DrawCells();
 
 	glBindTextureUnit(0, 0);
 	glBindSampler(0, 0);

@@ -91,3 +91,18 @@ inline MeshObject<Vertex> createQuad(glm::vec2 position, glm::vec2 size)
 
 	return quadMeshCPU;
 }
+
+inline std::vector<MeshObject<Vertex>> CreateGrid(glm::vec2 gridSize, glm::vec2 cellSize)
+{
+	std::vector<MeshObject<Vertex>> grid;
+	for (int x = -gridSize.x / 2; x < gridSize.x / 2; ++x)
+	{
+		for (int y = -gridSize.y / 2; y < gridSize.y / 2; ++y)
+		{
+			glm::vec2 cellPosition = glm::vec2((x + 0.5) * cellSize.x, (y + 0.5) * cellSize.y);
+			MeshObject<Vertex> cell = createQuad(cellPosition, cellSize);
+			grid.push_back(cell);
+		}
+	}
+	return grid;
+}
