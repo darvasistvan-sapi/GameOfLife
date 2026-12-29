@@ -87,6 +87,9 @@
     <ClInclude Include="includes\ObjParser.h" />
     <ClInclude Include="includes\SDL_GLDebugMessageCallback.h" />
     <ClInclude Include="includes\GeometryUtils.h" />
+    <ClInclude Include="CellUpdaters\CellUpdater.h" />
+    <ClInclude Include="CellUpdaters\CpuCellUpdater.h" />
+    <ClInclude Include="CellUpdaters\GpuCellUpdater.h" />
     <ClInclude Include="MyApp.h" />
   </ItemGroup>
   <ItemGroup>
@@ -95,14 +98,18 @@
     <ClCompile Include="includes\GLUtils.cpp" />
     <ClCompile Include="includes\ObjParser.cpp" />
     <ClCompile Include="includes\SDL_GLDebugMessageCallback.cpp" />
+    <ClCompile Include="CellUpdaters\CpuCellUpdater.cpp" />
+    <ClCompile Include="CellUpdaters\GpuCellUpdater.cpp" />
     <ClCompile Include="main.cpp" />
     <ClCompile Include="MyApp.cpp" />
   </ItemGroup>
   <ItemGroup>
     <None Include="Shaders\Fragment.frag" />
+    <None Include="Shaders\CellUpdate.comp" />
     <None Include="Shaders\Vertex.vert" />
   </ItemGroup>
   <ItemGroup>
-    <Image Include="Assets\Table_Cell_Texture.png" />
+    <Image Include="Assets\Cell_Texture.png" />
+    <Image Include="Assets\Grid_Cell_Texture.png" />
   </ItemGroup>
 </Project>

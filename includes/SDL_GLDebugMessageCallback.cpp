@@ -47,7 +47,7 @@
 
 #include "SDL3/SDL_log.h"
 
-// Callback függvény a debug üzenetek kiírására 
+// Callback that prints OpenGL debug messages.
 void GLAPIENTRY SDL_GLDebugMessageCallback(GLenum source, GLenum type, GLuint id,
     GLenum severity, GLsizei length,
     const GLchar* msg, const void* data)
@@ -154,12 +154,12 @@ void GLAPIENTRY SDL_GLDebugMessageCallback(GLenum source, GLenum type, GLuint id
     // note: __debugbreak is specific for MSVC, won't work with gcc/clang
     // -> in that case remove it and manually set breakpoints
 #ifdef _DEBUG
-    // Ha itt megállt a program, akkor valamilyen OpenGL hiba történt.
-    // 1. A console-on található a hibaüzenet.
-    // 2. A Call Stack segítségével megkereshető a hibát kiváltó OpenGL művelet
-    //     (a nyíl a hibát jelző utasítást követő sorra mutat!).
-    // 3. A program innen folytatható (zöld háromszög - Continue / F5)
-    //     vagy megállítható (piros négyzet - Stop / Shift + F5).
+    // If execution stops here, an OpenGL error occurred.
+    // 1. The error message is shown in the console.
+    // 2. Use the Call Stack to find the OpenGL operation that caused the error
+    //    (the arrow points to the line after the operation that reported it).
+    // 3. Continue execution (green triangle - Continue / F5) or stop it
+    //    (red square - Stop / Shift + F5).
     if ( OGLIsDebuggerPresent()
         && (severity != GL_DEBUG_SEVERITY_NOTIFICATION)
         && (type != GL_DEBUG_TYPE_DEPRECATED_BEHAVIOR)

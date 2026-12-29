@@ -15,10 +15,10 @@ uniform mat4 viewProj;
 
 void main()
 {
-	vec4 objectSpacePosition = vec4(inputObjectSpacePosition + inputInstanceTranslation, 1);
-	gl_Position = viewProj * world * objectSpacePosition;
-	worldPosition  = (world * objectSpacePosition).xyz;
-	worldNormal = (worldInvTransp * vec4(inputObjectSpaceNormal, 0)).xyz;
+    vec4 objectSpacePosition = vec4(inputObjectSpacePosition + inputInstanceTranslation, 1);
+    gl_Position = viewProj * world * objectSpacePosition;
+    worldPosition  = (world * objectSpacePosition).xyz;
+    worldNormal = (worldInvTransp * vec4(inputObjectSpaceNormal, 0)).xyz;
 
-	textureCoords = inputTextureCoords;
+    textureCoords = inputTextureCoords;
 }

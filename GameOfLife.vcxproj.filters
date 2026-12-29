@@ -22,6 +22,9 @@
     <Filter Include="Assets">
       <UniqueIdentifier>{2647e48b-ba56-4089-91c3-4c7c3bfddc95}</UniqueIdentifier>
     </Filter>
+    <Filter Include="Cell Updaters">
+      <UniqueIdentifier>{01E3659D-7499-4148-A29A-C65D2526487B}</UniqueIdentifier>
+    </Filter>
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="includes\Camera.h">
@@ -41,6 +44,15 @@
     </ClInclude>
     <ClInclude Include="includes\GeometryUtils.h">
       <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="CellUpdaters\CellUpdater.h">
+      <Filter>Cell Updaters</Filter>
+    </ClInclude>
+    <ClInclude Include="CellUpdaters\CpuCellUpdater.h">
+      <Filter>Cell Updaters</Filter>
+    </ClInclude>
+    <ClInclude Include="CellUpdaters\GpuCellUpdater.h">
+      <Filter>Cell Updaters</Filter>
     </ClInclude>
     <ClInclude Include="MyApp.h">
       <Filter>Header Files</Filter>
@@ -68,9 +80,18 @@
     <ClCompile Include="MyApp.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="CellUpdaters\CpuCellUpdater.cpp">
+      <Filter>Cell Updaters</Filter>
+    </ClCompile>
+    <ClCompile Include="CellUpdaters\GpuCellUpdater.cpp">
+      <Filter>Cell Updaters</Filter>
+    </ClCompile>
   </ItemGroup>
   <ItemGroup>
     <None Include="Shaders\Fragment.frag">
+      <Filter>Shaders</Filter>
+    </None>
+    <None Include="Shaders\CellUpdate.comp">
       <Filter>Shaders</Filter>
     </None>
     <None Include="Shaders\Vertex.vert">
@@ -78,7 +99,10 @@
     </None>
   </ItemGroup>
   <ItemGroup>
-    <Image Include="Assets\Table_Cell_Texture.png">
+    <Image Include="Assets\Grid_Cell_Texture.png">
+      <Filter>Assets</Filter>
+    </Image>
+    <Image Include="Assets\Cell_Texture.png">
       <Filter>Assets</Filter>
     </Image>
   </ItemGroup>

@@ -7,6 +7,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <vector>
 
 // GLEW
@@ -19,89 +20,90 @@
 // Utils
 #include "Camera.h"
 #include "CameraManipulator.h"
+#include "CellUpdaters/CellUpdater.h"
 #include "GLUtils.hpp"
 
 struct SUpdateInfo
 {
-	float ElapsedTimeInSec = 0.0f;
-	float DeltaTimeInSec   = 0.0f;
+    float ElapsedTimeInSec = 0.0f;
+    float DeltaTimeInSec   = 0.0f;
 };
 
 class CMyApp
 {
 public:
-	CMyApp();
-	~CMyApp();
+    CMyApp();
+    ~CMyApp();
 
-	bool Init();
-	void Clean();
+    bool Init();
+    void Clean();
 
-	void Update(const SUpdateInfo&);
-	void Render();
-	void RenderGUI();
+    void Update(const SUpdateInfo&);
+    void Render();
+    void RenderGUI();
 
-	void MouseMove(const SDL_MouseMotionEvent&);
-	void MouseWheel(const SDL_MouseWheelEvent&);
-	void Resize(int, int);
+    void MouseMove(const SDL_MouseMotionEvent&);
+    void MouseWheel(const SDL_MouseWheelEvent&);
+    void Resize(int, int);
 
-	void SetGridDataColumnCount(std::size_t columnCount);
-	void SetGridDataRowCount(std::size_t rowCount);
+    void SetGridDataColumnCount(std::size_t columnCount);
+    void SetGridDataRowCount(std::size_t rowCount);
 
 protected:
-	void SetupDebugCallback();
+    void SetupDebugCallback();
 
-	void ResizeGridData();
+    void ResizeGridData();
+    void SelectCellUpdater(bool useGpu);
+    void RecreateCellUpdater();
+    CellGridInfo GetCellGridInfo() const;
 
-	float m_ElapsedTimeInSec = 0.0f;
+    float m_ElapsedTimeInSec = 0.0f;
 
-	glm::uvec2 m_windowSize = glm::uvec2(0, 0);
+    glm::uvec2 m_windowSize = glm::uvec2(0, 0);
 
-	// Kamera 
-	Camera m_camera;
-	CameraManipulator m_cameraManipulator;
+    // Camera
+    Camera m_camera;
+    CameraManipulator m_cameraManipulator;
 
-	//
-	// OpenGL
-	// 
+    //
+    // OpenGL
+    // 
 
-	// Shaders
-	GLuint m_programID = 0;
+    // Shaders
+    GLuint m_programID = 0;
 
-	void InitShaders();
-	void CleanShaders();
+    void InitShaders();
+    void CleanShaders();
 
-	// Geometries
-	OGLObject m_gridGPU;
-	OGLObject m_cellGPU;
-	GLuint m_cellInstanceBufferID = 0;
-	GLsizei m_cellInstanceCount = 0;
-	std::size_t m_gridDataColumnCount = 0;
-	std::size_t m_gridDataRowCount = 0;
-	std::size_t m_gridWidth = 0;
-	std::size_t m_gridHeight = 0;
-	double m_cellUpdateAccumulator = 0.0;
-	glm::vec2 m_firstGridPosition;
-	float m_cellCenterHeight;
-	std::vector<std::uint64_t> m_gridCellStates;
-	std::vector<glm::vec3> m_cellInstancePositions;
+    // Geometries
+    OGLObject m_gridGPU;
+    OGLObject m_cellGPU;
+    GLuint m_cellInstanceBufferID = 0;
+    std::size_t m_gridDataColumnCount = 0;
+    std::size_t m_gridDataRowCount = 0;
+    std::size_t m_gridWidth = 0;
+    std::size_t m_gridHeight = 0;
+    double m_cellUpdateAccumulator = 0.0;
+    glm::vec2 m_firstGridPosition;
+    float m_cellCenterHeight;
+    std::vector<std::uint32_t> m_initialGridCellStates;
+    std::unique_ptr<CellUpdater> m_cellUpdater;
+    bool m_useGpuCellUpdater = false;
+    double m_previousCpuStepTimeMilliseconds = 0.0;
+    double m_previousGpuStepTimeMilliseconds = 0.0;
 
-	std::uint64_t CellUpdate(std::size_t row, std::size_t wordX) const;
-	void UpdateCellStates();
+    void SetCommonUniforms();
+    void DrawObject(OGLObject& obj, const glm::mat4& world);
 
-	void SetCommonUniforms();
-	void DrawObject(OGLObject& obj, const glm::mat4& world);
-	void DrawInstancedObject(OGLObject& obj, const glm::mat4& world, GLsizei instanceCount, GLuint baseInstance);
+    void InitGeometry();
+    void CleanGeometry();
 
-	void InitGeometry();
-	void DrawCells();
-	void CleanGeometry();
+    // Textures
+    GLuint m_SamplerID = 0;
+    GLuint m_cellTextureID;
+    GLuint m_gridCellTextureID;
 
-	// Textures
-	GLuint m_SamplerID = 0;
-	GLuint m_cellTextureID;
-	GLuint m_gridCellTextureID;
-
-	GLuint CreateTexture(const char* imagePath);
-	void InitTextures();
-	void CleanTextures();
+    GLuint CreateTexture(const char* imagePath);
+    void InitTextures();
+    void CleanTextures();
 };

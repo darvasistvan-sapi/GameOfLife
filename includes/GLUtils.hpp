@@ -8,10 +8,10 @@
 
 /* 
 
- Az http://www.opengl-tutorial.org/ oldal alapján.
+ Based on http://www.opengl-tutorial.org/.
 */
 
-// Segédosztályok 
+// Helper types
 
 struct VertexPosColor
 {
@@ -40,8 +40,8 @@ struct ImageRGBA
 
 
     std::vector<TexelRGBA> texelData;
-    unsigned int width		   = 0;
-    unsigned int height		   = 0;
+    unsigned int width           = 0;
+    unsigned int height           = 0;
 
     bool Allocate( unsigned int _width, unsigned int _height )
     {
@@ -90,26 +90,26 @@ struct MeshObject
 
 struct OGLObject
 {
-    GLuint  vaoID = 0; // Vertex Array Object erőforrás azonosító 
-    GLuint  vboID = 0; // Vertex Buffer Object erőforrás azonosító 
-    GLuint  iboID = 0; // Index Buffer Object erőforrás azonosító 
-    GLsizei count = 0; // mennyi indexet/vertexet kell rajzolnunk 
+    GLuint  vaoID = 0; // Vertex Array Object handle
+    GLuint  vboID = 0; // Vertex Buffer Object handle
+    GLuint  iboID = 0; // Index Buffer Object handle
+    GLsizei count = 0; // Number of indices or vertices to draw
 };
 
 
 struct VertexAttributeDescriptor
 {
-	GLuint index = -1;
+    GLuint index = -1;
     GLuint strideInBytes = 0;
-	GLint  numberOfComponents = 0;
-	GLenum glType = GL_NONE;
-	GLuint bindingIndex = 0;
-	GLuint bufferID = 0;
-	GLsizei bindingStrideInBytes = 0;
-	GLuint bindingDivisor = 0;
+    GLint  numberOfComponents = 0;
+    GLenum glType = GL_NONE;
+    GLuint bindingIndex = 0;
+    GLuint bufferID = 0;
+    GLsizei bindingStrideInBytes = 0;
+    GLuint bindingDivisor = 0;
 };
 
-// Segédfüggvények 
+// Helper functions
 
 GLuint AttachShader( const GLuint programID, GLenum shaderType, const std::filesystem::path& _fileName );
 GLuint AttachShaderCode( const GLuint programID, GLenum shaderType, std::string_view shaderCode );
@@ -119,101 +119,100 @@ void LinkProgram( const GLuint programID, bool OwnShaders = true );
 template <typename VertexT>
 [[nodiscard]] OGLObject CreateGLObjectFromMesh( const MeshObject<VertexT>& mesh, std::initializer_list<VertexAttributeDescriptor> vertexAttrDescList )
 {
-	OGLObject meshGPU = { 0 };
+    OGLObject meshGPU = { 0 };
 
 
-	// hozzunk létre egy új VBO erőforrás nevet 
-	glCreateBuffers(1, &meshGPU.vboID);
+    // Create a new VBO.
+    glCreateBuffers(1, &meshGPU.vboID);
 
-	// töltsük fel adatokkal a VBO-t 
-	glNamedBufferData(meshGPU.vboID,	// a VBO-ba töltsünk adatokat 
-					   mesh.vertexArray.size() * sizeof(VertexT),		// ennyi bájt nagyságban 
-					   mesh.vertexArray.data(),	// erről a rendszermemóriabeli címről olvasva 
-					   GL_STATIC_DRAW);	// úgy, hogy a VBO-nkba nem tervezünk ezután írni és minden kirajzoláskor felhasnzáljuk a benne lévő adatokat 
+    // Upload vertex data to the VBO.
+    glNamedBufferData(meshGPU.vboID,    // Upload data to this VBO
+                       mesh.vertexArray.size() * sizeof(VertexT),        // Number of bytes to upload
+                       mesh.vertexArray.data(),    // Source address in system memory
+                       GL_STATIC_DRAW);    // Data is not modified and is reused for drawing
 
-	// index puffer létrehozása 
-	glCreateBuffers(1, &meshGPU.iboID);
-	//glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, meshGPU.iboID);
-	glNamedBufferData(meshGPU.iboID, mesh.indexArray.size() * sizeof(GLuint), mesh.indexArray.data(), GL_STATIC_DRAW);
+    // Create and populate the index buffer.
+    glCreateBuffers(1, &meshGPU.iboID);
+    //glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, meshGPU.iboID);
+    glNamedBufferData(meshGPU.iboID, mesh.indexArray.size() * sizeof(GLuint), mesh.indexArray.data(), GL_STATIC_DRAW);
 
-	meshGPU.count = static_cast<GLsizei>(mesh.indexArray.size());
+    meshGPU.count = static_cast<GLsizei>(mesh.indexArray.size());
 
-	// 1 db VAO foglalása 
-	glCreateVertexArrays(1, &meshGPU.vaoID);
-	// a frissen generált VAO beallítasa aktívnak 
+    // Create one VAO.
+    glCreateVertexArrays(1, &meshGPU.vaoID);
+    // Configure the newly created VAO.
 
-	// attribútumok beállítása 
-	for ( const auto& vertexAttrDesc: vertexAttrDescList )
-	{
-		const GLuint bufferID = vertexAttrDesc.bufferID == 0 ? meshGPU.vboID : vertexAttrDesc.bufferID;
-		const GLsizei bindingStride = vertexAttrDesc.bindingStrideInBytes == 0
-			? static_cast<GLsizei>(sizeof(VertexT))
-			: vertexAttrDesc.bindingStrideInBytes;
-		glVertexArrayVertexBuffer(
-			meshGPU.vaoID,
-			vertexAttrDesc.bindingIndex,
-			bufferID,
-			0,
-			bindingStride);
-		glVertexArrayBindingDivisor(
-			meshGPU.vaoID,
-			vertexAttrDesc.bindingIndex,
-			vertexAttrDesc.bindingDivisor);
+    // Configure the attributes.
+    for ( const auto& vertexAttrDesc: vertexAttrDescList )
+    {
+        const GLuint bufferID = vertexAttrDesc.bufferID == 0 ? meshGPU.vboID : vertexAttrDesc.bufferID;
+        const GLsizei bindingStride = vertexAttrDesc.bindingStrideInBytes == 0
+            ? static_cast<GLsizei>(sizeof(VertexT))
+            : vertexAttrDesc.bindingStrideInBytes;
+        glVertexArrayVertexBuffer(
+            meshGPU.vaoID,
+            vertexAttrDesc.bindingIndex,
+            bufferID,
+            0,
+            bindingStride);
+        glVertexArrayBindingDivisor(
+            meshGPU.vaoID,
+            vertexAttrDesc.bindingIndex,
+            vertexAttrDesc.bindingDivisor);
 
-		glEnableVertexArrayAttrib( meshGPU.vaoID, vertexAttrDesc.index ); // engedélyezzük az attribútumot 
-		glVertexArrayAttribBinding(
-			meshGPU.vaoID,
-			vertexAttrDesc.index,
-			vertexAttrDesc.bindingIndex); // melyik VBO-ból olvassa az adatokat 
+        glEnableVertexArrayAttrib( meshGPU.vaoID, vertexAttrDesc.index ); // Enable the attribute
+        glVertexArrayAttribBinding(
+            meshGPU.vaoID,
+            vertexAttrDesc.index,
+            vertexAttrDesc.bindingIndex); // Select the source buffer binding
 
         switch ( vertexAttrDesc.glType )
         {
             
-        case GL_FLOAT: // Az attribútum float32-kat tartalmaz 
-		    glVertexArrayAttribFormat(
-		    	meshGPU.vaoID,						  // a VAO-hoz tartozó attribútumokat állítjuk be 
-		    	vertexAttrDesc.index,				  // a VB-ben található adatok közül a soron következő "indexű" attribútumait állítjuk be 
-		    	vertexAttrDesc.numberOfComponents,	  // komponens szám 
-		    	vertexAttrDesc.glType,				  // adatok típusa 
-		    	GL_FALSE,							  // normalizalt legyen-e 
-		    	vertexAttrDesc.strideInBytes       // az attribútum hol kezdődik a sizeof(VertexT)-nyi területen belül 
-            );
-            break;
-        case GL_UNSIGNED_INT: // Az attribútum uint-eket tartalmaz 
-            glVertexArrayAttribIFormat(
-                meshGPU.vaoID,						  // a VAO-hoz tartozó attribútumokat állítjuk be 
-                vertexAttrDesc.index,				  // a VB-ben található adatok közül a soron következő "indexű" attribútumait állítjuk be 
-                vertexAttrDesc.numberOfComponents,	  // komponens szám 
-                vertexAttrDesc.glType,				  // adatok típusa 
-                vertexAttrDesc.strideInBytes       // az attribútum hol kezdődik a sizeof(VertexT)-nyi területen belül 
-            );
-            break;
-        case GL_DOUBLE: // Az attribútum double-öket tartalmaz 
-            glVertexArrayAttribLFormat(
-                meshGPU.vaoID,						  // a VAO-hoz tartozó attribútumokat állítjuk be 
-                vertexAttrDesc.index,				  // a VB-ben található adatok közül a soron következő "indexű" attribútumait állítjuk be 
-                vertexAttrDesc.numberOfComponents,	  // komponens szám 
-                vertexAttrDesc.glType,				  // adatok típusa 
-                vertexAttrDesc.strideInBytes       // az attribútum hol kezdődik a sizeof(VertexT)-nyi területen belül 
-            );
-            break;
-        default: // Minden egyébnél feltételezzük, hogy az attribútum a [0,1] vagy [-1,1] intervallum egészekkel való tömörítése 
-                 // Ezért itt bekapcsoljuk a normalizálást. 
+        case GL_FLOAT: // The attribute contains 32-bit floats
             glVertexArrayAttribFormat(
-                meshGPU.vaoID,						  // a VAO-hoz tartozó attribútumokat állítjuk be 
-                vertexAttrDesc.index,				  // a VB-ben található adatok közül a soron következő "indexű" attribútumait állítjuk be 
-                vertexAttrDesc.numberOfComponents,	  // komponens szám 
-                vertexAttrDesc.glType,				  // adatok típusa 
-                GL_TRUE,							  // normalizalt legyen-e 
-                vertexAttrDesc.strideInBytes       // az attribútum hol kezdődik a sizeof(VertexT)-nyi területen belül 
+                meshGPU.vaoID,                          // VAO whose attribute is being configured
+                vertexAttrDesc.index,                  // Attribute index
+                vertexAttrDesc.numberOfComponents,      // Number of components
+                vertexAttrDesc.glType,                  // Data type
+                GL_FALSE,                              // Whether values are normalized
+                vertexAttrDesc.strideInBytes       // Attribute offset within the vertex
+            );
+            break;
+        case GL_UNSIGNED_INT: // The attribute contains unsigned integers
+            glVertexArrayAttribIFormat(
+                meshGPU.vaoID,                          // VAO whose attribute is being configured
+                vertexAttrDesc.index,                  // Attribute index
+                vertexAttrDesc.numberOfComponents,      // Number of components
+                vertexAttrDesc.glType,                  // Data type
+                vertexAttrDesc.strideInBytes       // Attribute offset within the vertex
+            );
+            break;
+        case GL_DOUBLE: // The attribute contains doubles
+            glVertexArrayAttribLFormat(
+                meshGPU.vaoID,                          // VAO whose attribute is being configured
+                vertexAttrDesc.index,                  // Attribute index
+                vertexAttrDesc.numberOfComponents,      // Number of components
+                vertexAttrDesc.glType,                  // Data type
+                vertexAttrDesc.strideInBytes       // Attribute offset within the vertex
+            );
+            break;
+        default: // Other integer attributes are assumed to use normalized values in [0, 1] or [-1, 1].
+            glVertexArrayAttribFormat(
+                meshGPU.vaoID,                          // VAO whose attribute is being configured
+                vertexAttrDesc.index,                  // Attribute index
+                vertexAttrDesc.numberOfComponents,      // Number of components
+                vertexAttrDesc.glType,                  // Data type
+                GL_TRUE,                              // Normalize values
+                vertexAttrDesc.strideInBytes       // Attribute offset within the vertex
             );
             break;
         }
 
-	}
-	glVertexArrayElementBuffer( meshGPU.vaoID, meshGPU.iboID );
+    }
+    glVertexArrayElementBuffer( meshGPU.vaoID, meshGPU.iboID );
 
-	return meshGPU;
+    return meshGPU;
 }
 
 void CleanOGLObject( OGLObject& ObjectGPU );
@@ -221,13 +220,13 @@ void CleanOGLObject( OGLObject& ObjectGPU );
 [[nodiscard]] ImageRGBA ImageFromFile( const std::filesystem::path& fileName, bool needsFlip = true );
 GLsizei NumberOfMIPLevels( const ImageRGBA& );
 
-// uniform location lekérdezése a paraméterben megadott programon 
+// Get a uniform location from the specified program.
 inline GLint ul( GLuint programID, const GLchar* uniformName ) noexcept
 {
     // https://registry.khronos.org/OpenGL-Refpages/gl4/html/glGetUniformLocation.xhtml
     return glGetUniformLocation( programID, uniformName );
 }
-// uniform location lekérdezése az aktív programon 
+// Get a uniform location from the active program.
 inline GLint ul(const GLchar* uniformName) noexcept
 {
     GLint prog; glGetIntegerv(GL_CURRENT_PROGRAM, &prog);
@@ -240,26 +239,26 @@ inline GLint ul(const GLchar* uniformName) noexcept
 
 
 //
-// Függvények sugármetszéshez 
+// Ray intersection functions
 //
 
-// sugár 
+// Ray
 struct Ray
 {
-    glm::vec3 origin; // kiinduló pont 
-    glm::vec3 direction; // irányvektor (nem feltétlen egységhosszú) 
+    glm::vec3 origin; // Origin
+    glm::vec3 direction; // Direction (not necessarily normalized)
 };
 
-// metszéspont 
+// Intersection
 struct Intersection
 {
-    glm::vec2 uv; // sík paraméterei (u,v)
-    glm::vec3 position; // metszéspont pozíciója 
-    float t; // "távolság" a sugár kiinduló pontjától 
+    glm::vec2 uv; // Plane parameters (u, v)
+    glm::vec3 position; // Intersection position
+    float t; // "Distance" from the ray origin
 };
 
-// sík metszése sugárral 
+// Intersect a ray with a plane.
 bool HitPlane( const Ray& ray, const glm::vec3& planeQ, const glm::vec3& planeI, const glm::vec3& planeJ, Intersection& result );
 
-// gömb metszése sugárral 
+// Intersect a ray with a sphere.
 bool HitSphere( const Ray& ray, const glm::vec3& sphereCenter, float sphereRadius, Intersection& result );
