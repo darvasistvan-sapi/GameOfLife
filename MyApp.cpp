@@ -20,6 +20,7 @@ namespace
     constexpr std::size_t cellsPerWord = 32;
     constexpr float gridCellSize = 50.0f;
     constexpr double cellUpdateIntervalInSeconds = 1.0;
+    constexpr double maximumCellUpdateDeltaInSeconds = 0.03;
     constexpr const char* backendLabels[] = { "CPU", "GPU" };
 }
 
@@ -354,7 +355,11 @@ void CMyApp::Update(const SUpdateInfo& updateInfo)
     m_ElapsedTimeInSec = updateInfo.ElapsedTimeInSec;
     m_cameraManipulator.Update(updateInfo.DeltaTimeInSec);
 
-    m_cellUpdateAccumulator += updateInfo.DeltaTimeInSec * m_cellUpdateSpeedMultiplier;
+    const double cellUpdateDelta = std::min(
+        static_cast<double>(updateInfo.DeltaTimeInSec),
+        maximumCellUpdateDeltaInSeconds
+    );
+    m_cellUpdateAccumulator += cellUpdateDelta * m_cellUpdateSpeedMultiplier;
     while (m_cellUpdateAccumulator >= cellUpdateIntervalInSeconds)
     {
         m_cellUpdater->Advance();
