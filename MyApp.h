@@ -53,8 +53,11 @@ protected:
     void SetupDebugCallback();
 
     void ResizeGridData();
+    void ResizeGridGeometry();
+    void CreateGeometryMeshes();
     void SelectCellUpdater(bool useGpu);
     void RecreateCellUpdater();
+    void GenerateRandomInitialGrid();
     CellGridInfo GetCellGridInfo() const;
 
     float m_ElapsedTimeInSec = 0.0f;
@@ -84,6 +87,7 @@ protected:
     std::size_t m_gridWidth = 0;
     std::size_t m_gridHeight = 0;
     double m_cellUpdateAccumulator = 0.0;
+    float m_cellUpdateSpeedMultiplier = 1.0f;
     glm::vec2 m_firstGridPosition;
     float m_cellCenterHeight;
     std::vector<std::uint32_t> m_initialGridCellStates;
