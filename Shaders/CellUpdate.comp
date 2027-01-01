@@ -19,24 +19,24 @@ layout(std430, binding = 2) writeonly buffer InstancePositions
 
 layout(std430, binding = 3) buffer DrawCommand
 {
-    uint indexCount;
+    uint indexNumber;
     uint instanceCount;
     uint firstIndex;
-    int baseVertex;
-    uint baseInstance;
+    int baseVertexIndex;
+    uint baseInstanceIndex;
 } drawCommand;
 
 uniform bool advanceGeneration;
 uniform int wordCount;
-uniform int gridRows;
+uniform int rowCount;
 uniform float cellSize;
 uniform float cellCenterHeight;
 uniform vec2 firstCellPosition;
 
-uint wordAt(int row, int column)
+uint wordAt(int rowIndex, int wordColumnIndex)
 {
-    int wrappedColumn = (column + wordCount) % wordCount;
-    return sourceWords[row * wordCount + wrappedColumn];
+    int wrappedWordColumnIndex = (wordColumnIndex + wordCount) % wordCount;
+    return sourceWords[wrappedWordColumnIndex * rowCount + rowIndex];
 }
 
 uint shiftLeft(uint word, uint previousWord)
@@ -51,35 +51,53 @@ uint shiftRight(uint word, uint nextWord)
 
 void main()
 {
-    // Each invocation processes one word that stores 32 grid cells.
-    uint wordX = gl_GlobalInvocationID.x;
-    uint row = gl_GlobalInvocationID.y;
-    if (wordX >= uint(wordCount) || row >= uint(gridRows))
+    // Lanes advance down one word column to access consecutive rows in memory.
+    uint rowIndex = gl_GlobalInvocationID.x;
+    uint wordColumnIndex = gl_GlobalInvocationID.y;
+    if (wordColumnIndex >= uint(wordCount) || rowIndex >= uint(rowCount))
     {
         return;
     }
 
     // Each bit in current represents the alive or dead state of one cell.
-    uint current = wordAt(int(row), int(wordX));
+    uint current = wordAt(int(rowIndex), int(wordColumnIndex));
     // During initialization, only build the position list without advancing the cell state.
     uint nextWord = current;
     if (advanceGeneration)
     {
         // Wrap row indices so the grid is toroidal vertically as well.
-        uint previousRow = (row + uint(gridRows) - 1u) % uint(gridRows);
-        uint nextRow = (row + 1u) % uint(gridRows);
-        uint above = wordAt(int(previousRow), int(wordX));
-        uint aboveLeft = shiftLeft(above, wordAt(int(previousRow), int(wordX) - 1));
-        uint aboveRight = shiftRight(above, wordAt(int(previousRow), int(wordX) + 1));
+        uint previousRowIndex = (rowIndex + uint(rowCount) - 1u) % uint(rowCount);
+        uint nextRowIndex = (rowIndex + 1u) % uint(rowCount);
+        uint above = wordAt(int(previousRowIndex), int(wordColumnIndex));
+        uint aboveLeft = shiftLeft(
+            above,
+            wordAt(int(previousRowIndex), int(wordColumnIndex) - 1)
+        );
+        uint aboveRight = shiftRight(
+            above,
+            wordAt(int(previousRowIndex), int(wordColumnIndex) + 1)
+        );
 
         // currentLeft / currentRight: left / right neighbors in the same row.
-        uint currentLeft = shiftLeft(current, wordAt(int(row), int(wordX) - 1));
-        uint currentRight = shiftRight(current, wordAt(int(row), int(wordX) + 1));
+        uint currentLeft = shiftLeft(
+            current,
+            wordAt(int(rowIndex), int(wordColumnIndex) - 1)
+        );
+        uint currentRight = shiftRight(
+            current,
+            wordAt(int(rowIndex), int(wordColumnIndex) + 1)
+        );
 
         // below: cell below; belowLeft / belowRight: lower-left / lower-right neighbors.
-        uint below = wordAt(int(nextRow), int(wordX));
-        uint belowLeft = shiftLeft(below, wordAt(int(nextRow), int(wordX) - 1));
-        uint belowRight = shiftRight(below, wordAt(int(nextRow), int(wordX) + 1));
+        uint below = wordAt(int(nextRowIndex), int(wordColumnIndex));
+        uint belowLeft = shiftLeft(
+            below,
+            wordAt(int(nextRowIndex), int(wordColumnIndex) - 1)
+        );
+        uint belowRight = shiftRight(
+            below,
+            wordAt(int(nextRowIndex), int(wordColumnIndex) + 1)
+        );
 
         // The shift helpers also transfer bits across the boundaries between words.
 
@@ -94,11 +112,11 @@ void main()
             currentLeft, currentRight,
             belowLeft, below, belowRight);
 
-        for (int i = 0; i < 8; ++i)
+        for (int neighborIndex = 0; neighborIndex < 8; ++neighborIndex)
         {
             // Add the neighbor mask to the counter: two ones carry into the twos plane.
-            uint carryToTwos = ones & neighbors[i];
-            ones ^= neighbors[i];
+            uint carryToTwos = ones & neighbors[neighborIndex];
+            ones ^= neighbors[neighborIndex];
             // Propagate the carry to the next place values.
             uint carryToFours = twos & carryToTwos;
             twos ^= carryToTwos;
@@ -112,22 +130,22 @@ void main()
         uint exactlyThree = ones & twos & (~fours) & (~eights);
         // Conway's rules: three neighbors create a live cell; two preserve a live cell.
         nextWord = exactlyThree | (current & exactlyTwo);
-        destinationWords[row * uint(wordCount) + wordX] = nextWord;
+        destinationWords[wordColumnIndex * uint(rowCount) + rowIndex] = nextWord;
     }
 
     // Atomically reserve space for this word's live cells.
     // Position 0 is reserved for the grid's zero offset in the VAO.
-    uint liveCount = uint(bitCount(nextWord));
-    uint outputIndex = atomicAdd(drawCommand.instanceCount, liveCount) + 1u;
+    uint liveCellCount = uint(bitCount(nextWord));
+    uint outputIndex = atomicAdd(drawCommand.instanceCount, liveCellCount) + 1u;
     while (nextWord != 0u)
     {
         // Convert the live cell's bit index to grid coordinates and write its position.
         uint bitIndex = uint(findLSB(nextWord));
-        uint x = wordX * 32u + bitIndex;
+        uint cellColumnIndex = wordColumnIndex * 32u + bitIndex;
         instancePositions[outputIndex++] = vec4(
-            float(x) * cellSize + firstCellPosition.x,
+            float(cellColumnIndex) * cellSize + firstCellPosition.x,
             cellCenterHeight,
-            float(row) * cellSize + firstCellPosition.y,
+            float(rowIndex) * cellSize + firstCellPosition.y,
             0.0
         );
         // Clear the least significant set bit to move to the next live cell.

@@ -12,7 +12,7 @@ public:
         const std::vector<std::uint32_t>& initialGridCellStates,
         CellGridInfo gridInfo,
         GLuint instancePositionBuffer,
-        GLuint cellIndexCount);
+        GLuint cellIndexNumber);
 
     void Advance() override;
     void Draw(const OGLObject& cellObject) const override;
@@ -33,11 +33,11 @@ private:
     GLuint m_currentStateIndex = 0;
     GLint m_advanceGenerationLocation = -1;
     GLint m_wordCountLocation = -1;
-    GLint m_rowsLocation = -1;
+    GLint m_rowCountLocation = -1;
     GLint m_cellSizeLocation = -1;
     GLint m_cellCenterHeightLocation = -1;
     GLint m_firstCellPositionLocation = -1;
     bool m_timerQueryPending = false;
     double m_totalGpuTimeMilliseconds = 0.0;
-    std::uint32_t m_gpuSampleCount = 0;
+    std::uint32_t m_gpuSampleNumber = 0;
 };

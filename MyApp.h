@@ -46,8 +46,8 @@ public:
     void MouseWheel(const SDL_MouseWheelEvent&);
     void Resize(int, int);
 
-    void SetGridDataColumnCount(std::size_t columnCount);
-    void SetGridDataRowCount(std::size_t rowCount);
+    void SetGridDataColumnCount(std::size_t columnNumber);
+    void SetGridDataRowCount(std::size_t rowNumber);
 
 protected:
     void SetupDebugCallback();
@@ -84,8 +84,8 @@ protected:
     GLuint m_cellInstanceBufferID = 0;
     std::size_t m_gridDataColumnCount = 0;
     std::size_t m_gridDataRowCount = 0;
-    std::size_t m_gridWidth = 0;
-    std::size_t m_gridHeight = 0;
+    std::size_t m_gridCellColumnCount = 0;
+    std::size_t m_gridRowCount = 0;
     double m_cellUpdateAccumulator = 0.0;
     float m_cellUpdateSpeedMultiplier = 1.0f;
     glm::vec2 m_firstGridPosition;

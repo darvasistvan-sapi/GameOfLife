@@ -11,11 +11,11 @@ namespace
 {
     struct DrawElementsIndirectCommand
     {
-        GLuint indexCount;
-        GLuint instanceCount;
+        GLuint indexNumber;
+        GLuint instanceNumber;
         GLuint firstIndex;
-        GLint baseVertex;
-        GLuint baseInstance;
+        GLint baseVertexIndex;
+        GLuint baseInstanceIndex;
     };
 
     static_assert(sizeof(DrawElementsIndirectCommand) == 5 * sizeof(GLuint));
@@ -45,14 +45,14 @@ void GpuCellUpdater::Initialize(
     const std::vector<std::uint32_t>& initialGridCellStates,
     CellGridInfo gridInfo,
     GLuint instancePositionBuffer,
-    GLuint cellIndexCount
+    GLuint cellIndexNumber
 ) {
     if (!GLEW_VERSION_4_3)
     {
         throw std::runtime_error("The GPU cell updater requires OpenGL 4.3 or newer.");
     }
-    if (gridInfo.wordColumns == 0 || gridInfo.rows == 0 ||
-        initialGridCellStates.size() != gridInfo.wordColumns * gridInfo.rows)
+    if (gridInfo.wordCount == 0 || gridInfo.rowCount == 0 ||
+        initialGridCellStates.size() != gridInfo.wordCount * gridInfo.rowCount)
     {
         throw std::runtime_error("GPU cell updater received an invalid grid state.");
     }
@@ -74,7 +74,7 @@ void GpuCellUpdater::Initialize(
     }
 
     const DrawElementsIndirectCommand initialCommand = {
-        cellIndexCount, 0, 0, 0, 1
+        cellIndexNumber, 0, 0, 0, 1
     };
     glCreateBuffers(1, &m_indirectCommandBuffer);
     glNamedBufferData(
@@ -86,8 +86,8 @@ void GpuCellUpdater::Initialize(
 
     m_computeProgram = CreateComputeProgram();
     m_advanceGenerationLocation = glGetUniformLocation(m_computeProgram, "advanceGeneration");
-    m_wordCountLocation = glGetUniformLocation(m_computeProgram, "wordCount");
-    m_rowsLocation = glGetUniformLocation(m_computeProgram, "gridRows");
+    m_wordCountLocation = glGetUniformLocation(m_computeProgram, "wordNumber");
+    m_rowCountLocation = glGetUniformLocation(m_computeProgram, "rowNumber");
     m_cellSizeLocation = glGetUniformLocation(m_computeProgram, "cellSize");
     m_cellCenterHeightLocation = glGetUniformLocation(m_computeProgram, "cellCenterHeight");
     m_firstCellPositionLocation = glGetUniformLocation(m_computeProgram, "firstCellPosition");
@@ -119,9 +119,9 @@ void GpuCellUpdater::Draw(const OGLObject& cellObject) const
 double GpuCellUpdater::AverageStepTimeMilliseconds()
 {
     PollTimerQuery();
-    return m_gpuSampleCount == 0
+    return m_gpuSampleNumber == 0
         ? 0.0
-        : m_totalGpuTimeMilliseconds / static_cast<double>(m_gpuSampleCount);
+        : m_totalGpuTimeMilliseconds / static_cast<double>(m_gpuSampleNumber);
 }
 
 const char* GpuCellUpdater::TimingDescription() const
@@ -139,7 +139,7 @@ void GpuCellUpdater::Dispatch(bool advanceGeneration, bool measureTime)
     const GLuint zero = 0;
     glNamedBufferSubData(
         m_indirectCommandBuffer,
-        offsetof(DrawElementsIndirectCommand, instanceCount),
+        offsetof(DrawElementsIndirectCommand, instanceNumber),
         sizeof(zero),
         &zero
     );
@@ -151,15 +151,19 @@ void GpuCellUpdater::Dispatch(bool advanceGeneration, bool measureTime)
     glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 3, m_indirectCommandBuffer);
 
     glUniform1i(m_advanceGenerationLocation, advanceGeneration ? GL_TRUE : GL_FALSE);
-    glUniform1i(m_wordCountLocation, static_cast<GLint>(m_gridInfo.WordCount()));
-    glUniform1i(m_rowsLocation, static_cast<GLint>(m_gridInfo.rows));
+    glUniform1i(m_wordCountLocation, static_cast<GLint>(m_gridInfo.wordCount));
+    glUniform1i(m_rowCountLocation, static_cast<GLint>(m_gridInfo.rowCount));
     glUniform1f(m_cellSizeLocation, m_gridInfo.cellSize);
     glUniform1f(m_cellCenterHeightLocation, m_gridInfo.cellCenterHeight);
     glUniform2fv(m_firstCellPositionLocation, 1, &m_gridInfo.firstCellPosition.x);
 
-    const GLuint workGroupsX =
-        static_cast<GLuint>((m_gridInfo.WordCount() + 63) / 64);
-    glDispatchCompute(workGroupsX, static_cast<GLuint>(m_gridInfo.rows), 1);
+    const GLuint workGroupCount =
+        static_cast<GLuint>((m_gridInfo.rowCount + 63) / 64);
+    glDispatchCompute(
+        workGroupCount,
+        static_cast<GLuint>(m_gridInfo.wordCount),
+        1
+    );
     glMemoryBarrier(
         GL_SHADER_STORAGE_BARRIER_BIT |
         GL_VERTEX_ATTRIB_ARRAY_BARRIER_BIT |
@@ -191,7 +195,7 @@ void GpuCellUpdater::PollTimerQuery()
     GLuint64 elapsedNanoseconds = 0;
     glGetQueryObjectui64v(m_timerQuery, GL_QUERY_RESULT, &elapsedNanoseconds);
     m_totalGpuTimeMilliseconds += static_cast<double>(elapsedNanoseconds) / 1'000'000.0;
-    ++m_gpuSampleCount;
+    ++m_gpuSampleNumber;
     m_timerQueryPending = false;
 }
 

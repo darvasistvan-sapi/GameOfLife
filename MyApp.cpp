@@ -17,11 +17,11 @@ using namespace std;
 
 namespace
 {
-    constexpr std::size_t cellsPerWord = 32;
-    constexpr float gridCellSize = 50.0f;
-    constexpr double cellUpdateIntervalInSeconds = 1.0;
-    constexpr double maximumCellUpdateDeltaInSeconds = 0.03;
-    constexpr const char* backendLabels[] = { "CPU", "GPU" };
+    constexpr std::size_t g_cellsPerWord = 32;
+    constexpr float g_gridCellSize = 50.0f;
+    constexpr double g_cellUpdateIntervalInSeconds = 1.0;
+    constexpr double g_maximumCellUpdateDeltaInSeconds = 0.03;
+    constexpr const char* g_backendLabels[] = { "CPU", "GPU" };
 }
 
 CMyApp::CMyApp() :
@@ -31,35 +31,36 @@ CMyApp::CMyApp() :
     m_gridDataRowCount = 4;
     std::srand(static_cast<unsigned int>(std::time(nullptr)));
 
-    m_cellCenterHeight = gridCellSize / 2.0 + 1.0;
+    m_cellCenterHeight = g_gridCellSize / 2.0 + 1.0;
     ResizeGridData();
-    m_initialGridCellStates[22] |= std::uint32_t{1} << 5;
-    m_initialGridCellStates[26] |= std::uint32_t{1} << 4;
-    m_initialGridCellStates[26] |= std::uint32_t{1} << 5;
-    m_initialGridCellStates[26] |= std::uint32_t{1} << 6;
+    const std::size_t initialPatternWordColumnIndex = 2;
+    m_initialGridCellStates[initialPatternWordColumnIndex * m_gridRowCount + 5] |= std::uint32_t{1} << 5;
+    m_initialGridCellStates[initialPatternWordColumnIndex * m_gridRowCount + 6] |= std::uint32_t{1} << 4;
+    m_initialGridCellStates[initialPatternWordColumnIndex * m_gridRowCount + 6] |= std::uint32_t{1} << 5;
+    m_initialGridCellStates[initialPatternWordColumnIndex * m_gridRowCount + 6] |= std::uint32_t{1} << 6;
 }
 
-void CMyApp::SetGridDataColumnCount(std::size_t dataColumnCount)
+void CMyApp::SetGridDataColumnCount(std::size_t dataColumnNumber)
 {
-    if (m_gridDataColumnCount == dataColumnCount)
+    if (m_gridDataColumnCount == dataColumnNumber)
     {
         return;
     }
 
-    m_gridDataColumnCount = dataColumnCount;
+    m_gridDataColumnCount = dataColumnNumber;
     ResizeGridData();
     ResizeGridGeometry();
     RecreateCellUpdater();
 }
 
-void CMyApp::SetGridDataRowCount(std::size_t dataRowCount)
+void CMyApp::SetGridDataRowCount(std::size_t dataRowNumber)
 {
-    if (m_gridDataRowCount == dataRowCount)
+    if (m_gridDataRowCount == dataRowNumber)
     {
         return;
     }
 
-    m_gridDataRowCount = dataRowCount;
+    m_gridDataRowCount = dataRowNumber;
     ResizeGridData();
     ResizeGridGeometry();
     RecreateCellUpdater();
@@ -67,29 +68,31 @@ void CMyApp::SetGridDataRowCount(std::size_t dataRowCount)
 
 void CMyApp::ResizeGridData()
 {
-    const std::size_t oldColumnCount = m_gridWidth / cellsPerWord;
-    const std::size_t oldRowCount = m_gridHeight;
-    const std::size_t newGridWidth = m_gridDataColumnCount * cellsPerWord;
-    const std::size_t newGridHeight = m_gridDataRowCount * cellsPerWord;
-    std::vector<std::uint32_t> resizedGrid(m_gridDataColumnCount * newGridHeight, 0);
+    const std::size_t oldWordColumnCount = m_gridCellColumnCount / g_cellsPerWord;
+    const std::size_t oldRowCount = m_gridRowCount;
+    const std::size_t newGridCellColumnCount = m_gridDataColumnCount * g_cellsPerWord;
+    const std::size_t newRowCount = m_gridDataRowCount * g_cellsPerWord;
+    std::vector<std::uint32_t> resizedGrid(m_gridDataColumnCount * newRowCount, 0);
 
     m_firstGridPosition = glm::vec2(
-        (0.5f - static_cast<float>(newGridWidth) / 2.0f) * gridCellSize,
-        (0.5f - static_cast<float>(newGridHeight) / 2.0f) * gridCellSize
+        (0.5f - static_cast<float>(newGridCellColumnCount) / 2.0f) * g_gridCellSize,
+        (0.5f - static_cast<float>(newRowCount) / 2.0f) * g_gridCellSize
     );
 
-    const std::size_t rowsToPreserve = std::min(oldRowCount, newGridHeight);
-    const std::size_t columnsToPreserve = std::min(oldColumnCount, m_gridDataColumnCount);
-    for (std::size_t row = 0; row < rowsToPreserve; ++row)
+    const std::size_t preservedRowCount = std::min(oldRowCount, newRowCount);
+    const std::size_t preservedWordColumnCount = std::min(oldWordColumnCount, m_gridDataColumnCount);
+    for (std::size_t rowIndex = 0; rowIndex < preservedRowCount; ++rowIndex)
     {
-        for (std::size_t column = 0; column < columnsToPreserve; ++column)
+        for (std::size_t wordColumnIndex = 0; wordColumnIndex < preservedWordColumnCount;
+             ++wordColumnIndex)
         {
-            resizedGrid[row * m_gridDataColumnCount + column] = m_initialGridCellStates[row * oldColumnCount + column];
+            resizedGrid[wordColumnIndex * newRowCount + rowIndex] =
+                m_initialGridCellStates[wordColumnIndex * oldRowCount + rowIndex];
         }
     }
 
-    m_gridWidth = newGridWidth;
-    m_gridHeight = newGridHeight;
+    m_gridCellColumnCount = newGridCellColumnCount;
+    m_gridRowCount = newRowCount;
     m_initialGridCellStates.swap(resizedGrid);
 }
 
@@ -100,10 +103,10 @@ void CMyApp::ResizeGridGeometry()
         return;
     }
 
-    const std::size_t maximumInstanceCount = m_gridWidth * m_gridHeight;
-    const std::size_t maximumBufferElements =
+    const std::size_t maximumInstanceCount = m_gridCellColumnCount * m_gridRowCount;
+    const std::size_t maximumBufferElementCount =
         static_cast<std::size_t>(std::numeric_limits<GLsizeiptr>::max()) / sizeof(glm::vec4);
-    if (maximumInstanceCount >= maximumBufferElements)
+    if (maximumInstanceCount >= maximumBufferElementCount)
     {
         throw std::length_error("The grid is too large for the instance-position buffer.");
     }
@@ -134,16 +137,16 @@ void CMyApp::CreateGeometryMeshes()
 
     MeshObject<Vertex> grid = createQuad(
         glm::vec2(0.0f),
-        glm::vec2(m_gridWidth * gridCellSize, m_gridHeight * gridCellSize)
+        glm::vec2(m_gridCellColumnCount * g_gridCellSize, m_gridRowCount * g_gridCellSize)
     );
     for (Vertex& vertex : grid.vertexArray)
     {
-        vertex.texcoord.x *= m_gridWidth;
-        vertex.texcoord.y *= m_gridHeight;
+        vertex.texcoord.x *= m_gridCellColumnCount;
+        vertex.texcoord.y *= m_gridRowCount;
     }
     m_gridGPU = CreateGLObjectFromMesh(grid, vertexAttributeList);
 
-    const MeshObject<Vertex> cell = createCube(glm::vec3(0.0f), glm::vec3(gridCellSize));
+    const MeshObject<Vertex> cell = createCube(glm::vec3(0.0f), glm::vec3(g_gridCellSize));
     m_cellGPU = CreateGLObjectFromMesh(cell, vertexAttributeList);
 }
 
@@ -151,8 +154,8 @@ CellGridInfo CMyApp::GetCellGridInfo() const
 {
     return {
         m_gridDataColumnCount,
-        m_gridHeight,
-        gridCellSize,
+        m_gridRowCount,
+        g_gridCellSize,
         m_cellCenterHeight,
         m_firstGridPosition
     };
@@ -182,7 +185,8 @@ void CMyApp::SelectCellUpdater(bool useGpu)
             m_initialGridCellStates,
             gridInfo,
             m_cellInstanceBufferID,
-            static_cast<GLuint>(m_cellGPU.count));
+            static_cast<GLuint>(m_cellGPU.count)
+        );
         nextUpdater = std::move(gpuUpdater);
     }
     else
@@ -190,7 +194,8 @@ void CMyApp::SelectCellUpdater(bool useGpu)
         nextUpdater = std::make_unique<CpuCellUpdater>(
             m_initialGridCellStates,
             gridInfo,
-            m_cellInstanceBufferID);
+            m_cellInstanceBufferID
+        );
     }
 
     m_cellUpdater = std::move(nextUpdater);
@@ -238,10 +243,10 @@ void CMyApp::CleanShaders()
 
 void CMyApp::InitGeometry()
 {
-    const std::size_t maximumInstanceCount = m_gridWidth * m_gridHeight;
-    const std::size_t maximumBufferElements =
+    const std::size_t maximumInstanceCount = m_gridCellColumnCount * m_gridRowCount;
+    const std::size_t maximumBufferElementCount =
         static_cast<std::size_t>(std::numeric_limits<GLsizeiptr>::max()) / sizeof(glm::vec4);
-    if (maximumInstanceCount >= maximumBufferElements)
+    if (maximumInstanceCount >= maximumBufferElementCount)
     {
         throw std::length_error("The grid is too large for the instance-position buffer.");
     }
@@ -357,13 +362,13 @@ void CMyApp::Update(const SUpdateInfo& updateInfo)
 
     const double cellUpdateDelta = std::min(
         static_cast<double>(updateInfo.DeltaTimeInSec),
-        maximumCellUpdateDeltaInSeconds
+        g_maximumCellUpdateDeltaInSeconds
     );
     m_cellUpdateAccumulator += cellUpdateDelta * m_cellUpdateSpeedMultiplier;
-    while (m_cellUpdateAccumulator >= cellUpdateIntervalInSeconds)
+    while (m_cellUpdateAccumulator >= g_cellUpdateIntervalInSeconds)
     {
         m_cellUpdater->Advance();
-        m_cellUpdateAccumulator -= cellUpdateIntervalInSeconds;
+        m_cellUpdateAccumulator -= g_cellUpdateIntervalInSeconds;
     }
 }
 
@@ -407,23 +412,28 @@ void CMyApp::GenerateRandomInitialGrid()
 {
     try
     {
-        const std::size_t totalCells = m_gridWidth * m_gridHeight;
-        const std::size_t minimumLiveCells = totalCells / 4 + (totalCells % 4 != 0);
-        const std::size_t maximumLiveCells = (totalCells / 4) * 3 + (totalCells % 4) * 3 / 4;
+        const std::size_t cellCount = m_gridCellColumnCount * m_gridRowCount;
+        const std::size_t minimumLiveCellCount =
+            cellCount / 4 + (cellCount % 4 != 0);
+        const std::size_t maximumLiveCellCount =
+            (cellCount / 4) * 3 + (cellCount % 4) * 3 / 4;
         const std::size_t liveCellCount =
-            minimumLiveCells + std::rand() % (maximumLiveCells - minimumLiveCells + 1);
+            minimumLiveCellCount +
+            std::rand() % (maximumLiveCellCount - minimumLiveCellCount + 1);
 
         std::vector<std::uint32_t> newCellStates(m_initialGridCellStates.size(), 0);
-        for (std::size_t generatedCells = 0; generatedCells < liveCellCount;)
+        for (std::size_t generatedCellCount = 0; generatedCellCount < liveCellCount;)
         {
-            const std::size_t row = std::rand() % m_gridHeight;
-            const std::size_t column = std::rand() % m_gridWidth;
-            std::uint32_t& cellWord = newCellStates[row * m_gridDataColumnCount + column / cellsPerWord];
-            const std::uint32_t cellMask = std::uint32_t{1} << (column % cellsPerWord);
+            const std::size_t rowIndex = std::rand() % m_gridRowCount;
+            const std::size_t cellColumnIndex = std::rand() % m_gridCellColumnCount;
+            std::uint32_t& cellWord =
+                newCellStates[(cellColumnIndex / g_cellsPerWord) * m_gridRowCount + rowIndex];
+            const std::uint32_t cellMask =
+                std::uint32_t{1} << (cellColumnIndex % g_cellsPerWord);
             if ((cellWord & cellMask) == 0)
             {
                 cellWord |= cellMask;
-                ++generatedCells;
+                ++generatedCellCount;
             }
         }
 
@@ -447,16 +457,16 @@ void CMyApp::GenerateRandomInitialGrid()
 
 void CMyApp::RenderGUI()
 {
-    int gridColumnCount = static_cast<int>(m_gridDataColumnCount);
-    if (ImGui::SliderInt("Grid width (32-cell blocks)", &gridColumnCount, 1, 32))
+    int gridColumnNumber = static_cast<int>(m_gridDataColumnCount);
+    if (ImGui::SliderInt("Grid width (32-cell blocks)", &gridColumnNumber, 1, 32))
     {
-        SetGridDataColumnCount(static_cast<std::size_t>(gridColumnCount));
+        SetGridDataColumnCount(static_cast<std::size_t>(gridColumnNumber));
     }
 
-    int gridRowCount = static_cast<int>(m_gridDataRowCount);
-    if (ImGui::SliderInt("Grid height (32-cell blocks)", &gridRowCount, 1, 32))
+    int gridRowNumber = static_cast<int>(m_gridDataRowCount);
+    if (ImGui::SliderInt("Grid height (32-cell blocks)", &gridRowNumber, 1, 32))
     {
-        SetGridDataRowCount(static_cast<std::size_t>(gridRowCount));
+        SetGridDataRowCount(static_cast<std::size_t>(gridRowNumber));
     }
 
     if (ImGui::Button("Generate random start"))
@@ -466,12 +476,12 @@ void CMyApp::RenderGUI()
 
     ImGui::SliderFloat("Update speed", &m_cellUpdateSpeedMultiplier, 1.0f, 100.0f, "%.1fx");
 
-    int selectedBackend = m_useGpuCellUpdater ? 1 : 0;
-    if (ImGui::Combo("Cell update backend", &selectedBackend, backendLabels, 2))
+    int selectedBackendIndex = m_useGpuCellUpdater ? 1 : 0;
+    if (ImGui::Combo("Cell update backend", &selectedBackendIndex, g_backendLabels, 2))
     {
         try
         {
-            SelectCellUpdater(selectedBackend == 1);
+            SelectCellUpdater(selectedBackendIndex == 1);
         }
         catch (const std::runtime_error& error)
         {

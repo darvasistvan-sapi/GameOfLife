@@ -11,16 +11,11 @@
 
 struct CellGridInfo
 {
-    std::size_t wordColumns = 0;
-    std::size_t rows = 0;
+    std::size_t wordCount = 0;
+    std::size_t rowCount = 0;
     float cellSize = 0.0f;
     float cellCenterHeight = 0.0f;
     glm::vec2 firstCellPosition = glm::vec2(0.0f);
-
-    std::size_t WordCount() const
-    {
-        return wordColumns;
-    }
 };
 
 class CellUpdater

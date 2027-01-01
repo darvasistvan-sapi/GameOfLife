@@ -6,7 +6,7 @@
 
 namespace
 {
-    constexpr std::size_t cellsPerWord = 32;
+    constexpr std::size_t g_cellsPerWord = 32;
 }
 
 CpuCellUpdater::CpuCellUpdater(
@@ -19,8 +19,8 @@ CpuCellUpdater::CpuCellUpdater(
     m_cellStates(initialGridCellStates),
     m_nextCellStates(initialGridCellStates)
 {
-    if (m_gridInfo.wordColumns == 0 || m_gridInfo.rows == 0 ||
-        m_cellStates.size() != m_gridInfo.wordColumns * m_gridInfo.rows)
+    if (m_gridInfo.wordCount == 0 || m_gridInfo.rowCount == 0 ||
+        m_cellStates.size() != m_gridInfo.wordCount * m_gridInfo.rowCount)
     {
         throw std::invalid_argument("CPU cell updater received an invalid grid state.");
     }
@@ -31,11 +31,12 @@ void CpuCellUpdater::Advance()
 {
     const auto start = std::chrono::steady_clock::now();
 
-    for (std::size_t row = 0; row < m_gridInfo.rows; ++row)
+    for (std::size_t wordColumnIndex = 0; wordColumnIndex < m_gridInfo.wordCount; ++wordColumnIndex)
     {
-        for (std::size_t wordX = 0; wordX < m_gridInfo.wordColumns; ++wordX)
+        for (std::size_t rowIndex = 0; rowIndex < m_gridInfo.rowCount; ++rowIndex)
         {
-            m_nextCellStates[row * m_gridInfo.wordColumns + wordX] = UpdateWord(row, wordX);
+            m_nextCellStates[wordColumnIndex * m_gridInfo.rowCount + rowIndex] =
+                UpdateWord(rowIndex, wordColumnIndex);
         }
     }
     m_cellStates.swap(m_nextCellStates);
@@ -44,7 +45,7 @@ void CpuCellUpdater::Advance()
     const auto end = std::chrono::steady_clock::now();
     m_totalStepTimeMilliseconds +=
         std::chrono::duration<double, std::milli>(end - start).count();
-    ++m_stepCount;
+    ++m_stepNumber;
 }
 
 void CpuCellUpdater::Draw(const OGLObject& cellObject) const
@@ -55,14 +56,14 @@ void CpuCellUpdater::Draw(const OGLObject& cellObject) const
         cellObject.count,
         GL_UNSIGNED_INT,
         nullptr,
-        m_instanceCount,
+        m_instanceNumber,
         1
     );
 }
 
 double CpuCellUpdater::AverageStepTimeMilliseconds()
 {
-    return m_stepCount == 0 ? 0.0 : m_totalStepTimeMilliseconds / m_stepCount;
+    return m_stepNumber == 0 ? 0.0 : m_totalStepTimeMilliseconds / m_stepNumber;
 }
 
 const char* CpuCellUpdater::TimingDescription() const
@@ -70,35 +71,45 @@ const char* CpuCellUpdater::TimingDescription() const
     return "CPU update + instance upload";
 }
 
-std::uint32_t CpuCellUpdater::UpdateWord(std::size_t row, std::size_t wordX) const
+std::uint32_t CpuCellUpdater::UpdateWord(std::size_t rowIndex, std::size_t wordColumnIndex) const
 {
-    const std::size_t previousRow = row == 0 ? m_gridInfo.rows - 1 : row - 1;
-    const std::size_t nextRow = row + 1 == m_gridInfo.rows ? 0 : row + 1;
-    const std::size_t previousWordX = wordX == 0 ? m_gridInfo.wordColumns - 1 : wordX - 1;
-    const std::size_t nextWordX = wordX + 1 == m_gridInfo.wordColumns ? 0 : wordX + 1;
+    const std::size_t previousRowIndex =
+        rowIndex == 0 ? m_gridInfo.rowCount - 1 : rowIndex - 1;
+    const std::size_t nextRowIndex =
+        rowIndex + 1 == m_gridInfo.rowCount ? 0 : rowIndex + 1;
+    const std::size_t previousWordColumnIndex =
+        wordColumnIndex == 0 ? m_gridInfo.wordCount - 1 : wordColumnIndex - 1;
+    const std::size_t nextWordColumnIndex =
+        wordColumnIndex + 1 == m_gridInfo.wordCount ? 0 : wordColumnIndex + 1;
 
-    const auto getWord = [this](std::size_t wordRow, std::size_t wordColumn)
+    const auto getWord = [this](std::size_t sourceRowIndex, std::size_t sourceWordColumnIndex)
     {
-        return m_cellStates[wordRow * m_gridInfo.wordColumns + wordColumn];
+        return m_cellStates[sourceWordColumnIndex * m_gridInfo.rowCount + sourceRowIndex];
     };
     const auto shiftLeft = [](std::uint32_t word, std::uint32_t previousWord)
     {
-        return (word << 1) | (previousWord >> (cellsPerWord - 1));
+        return (word << 1) | (previousWord >> (g_cellsPerWord - 1));
     };
     const auto shiftRight = [](std::uint32_t word, std::uint32_t nextWord)
     {
-        return (word >> 1) | (nextWord << (cellsPerWord - 1));
+        return (word >> 1) | (nextWord << (g_cellsPerWord - 1));
     };
 
-    const std::uint32_t above = getWord(previousRow, wordX);
-    const std::uint32_t aboveLeft = shiftLeft(above, getWord(previousRow, previousWordX));
-    const std::uint32_t aboveRight = shiftRight(above, getWord(previousRow, nextWordX));
-    const std::uint32_t current = getWord(row, wordX);
-    const std::uint32_t currentLeft = shiftLeft(current, getWord(row, previousWordX));
-    const std::uint32_t currentRight = shiftRight(current, getWord(row, nextWordX));
-    const std::uint32_t below = getWord(nextRow, wordX);
-    const std::uint32_t belowLeft = shiftLeft(below, getWord(nextRow, previousWordX));
-    const std::uint32_t belowRight = shiftRight(below, getWord(nextRow, nextWordX));
+    const std::uint32_t above = getWord(previousRowIndex, wordColumnIndex);
+    const std::uint32_t aboveLeft =
+        shiftLeft(above, getWord(previousRowIndex, previousWordColumnIndex));
+    const std::uint32_t aboveRight =
+        shiftRight(above, getWord(previousRowIndex, nextWordColumnIndex));
+    const std::uint32_t current = getWord(rowIndex, wordColumnIndex);
+    const std::uint32_t currentLeft =
+        shiftLeft(current, getWord(rowIndex, previousWordColumnIndex));
+    const std::uint32_t currentRight =
+        shiftRight(current, getWord(rowIndex, nextWordColumnIndex));
+    const std::uint32_t below = getWord(nextRowIndex, wordColumnIndex);
+    const std::uint32_t belowLeft =
+        shiftLeft(below, getWord(nextRowIndex, previousWordColumnIndex));
+    const std::uint32_t belowRight =
+        shiftRight(below, getWord(nextRowIndex, nextWordColumnIndex));
 
     std::uint32_t ones = 0;
     std::uint32_t twos = 0;
@@ -133,33 +144,40 @@ void CpuCellUpdater::RebuildInstancePositions()
 {
     m_instancePositions.clear();
 
-    for (std::size_t y = 0; y < m_gridInfo.rows; ++y)
+    for (std::size_t wordColumnIndex = 0;
+         wordColumnIndex < m_gridInfo.wordCount;
+         ++wordColumnIndex)
     {
-        for (std::size_t wordX = 0; wordX < m_gridInfo.wordColumns; ++wordX)
+        for (std::size_t rowIndex = 0; rowIndex < m_gridInfo.rowCount; ++rowIndex)
         {
-            std::uint32_t liveCells = m_cellStates[y * m_gridInfo.wordColumns + wordX];
-            while (liveCells != 0)
+            std::uint32_t liveCellBits =
+                m_cellStates[wordColumnIndex * m_gridInfo.rowCount + rowIndex];
+            while (liveCellBits != 0)
             {
-                const std::size_t bitIndex = static_cast<std::size_t>(std::countr_zero(liveCells));
-                const std::size_t x = wordX * cellsPerWord + bitIndex;
+                const std::size_t bitIndex = static_cast<std::size_t>(std::countr_zero(liveCellBits));
+                const std::size_t cellColumnIndex =
+                    wordColumnIndex * g_cellsPerWord + bitIndex;
                 m_instancePositions.emplace_back(
-                    static_cast<float>(x) * m_gridInfo.cellSize + m_gridInfo.firstCellPosition.x,
+                    static_cast<float>(cellColumnIndex) * m_gridInfo.cellSize +
+                        m_gridInfo.firstCellPosition.x,
                     m_gridInfo.cellCenterHeight,
-                    static_cast<float>(y) * m_gridInfo.cellSize + m_gridInfo.firstCellPosition.y,
+                    static_cast<float>(rowIndex) * m_gridInfo.cellSize +
+                        m_gridInfo.firstCellPosition.y,
                     0.0f
                 );
-                liveCells &= liveCells - 1;
+                liveCellBits &= liveCellBits - 1;
             }
         }
     }
 
-    m_instanceCount = static_cast<GLsizei>(m_instancePositions.size());
+    m_instanceNumber = static_cast<GLsizei>(m_instancePositions.size());
     if (!m_instancePositions.empty())
     {
         glNamedBufferSubData(
             m_instancePositionBuffer,
             sizeof(glm::vec4),
             static_cast<GLsizeiptr>(m_instancePositions.size() * sizeof(glm::vec4)),
-            m_instancePositions.data());
+            m_instancePositions.data()
+        );
     }
 }

@@ -18,7 +18,7 @@ public:
     const char* TimingDescription() const override;
 
 private:
-    std::uint32_t UpdateWord(std::size_t row, std::size_t wordX) const;
+    std::uint32_t UpdateWord(std::size_t rowIndex, std::size_t wordColumnIndex) const;
     void RebuildInstancePositions();
 
     CellGridInfo m_gridInfo;
@@ -26,7 +26,7 @@ private:
     std::vector<std::uint32_t> m_cellStates;
     std::vector<std::uint32_t> m_nextCellStates;
     std::vector<glm::vec4> m_instancePositions;
-    GLsizei m_instanceCount = 0;
+    GLsizei m_instanceNumber = 0;
     double m_totalStepTimeMilliseconds = 0.0;
-    std::uint32_t m_stepCount = 0;
+    std::uint32_t m_stepNumber = 0;
 };
