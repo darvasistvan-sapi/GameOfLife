@@ -3,6 +3,7 @@
 #include "GLUtils.hpp"
 
 #include <cstddef>
+#include <limits>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -51,8 +52,8 @@ void GpuCellUpdater::Initialize(
     {
         throw std::runtime_error("The GPU cell updater requires OpenGL 4.3 or newer.");
     }
-    if (gridInfo.wordCount == 0 || gridInfo.rowCount == 0 ||
-        initialGridCellStates.size() != gridInfo.wordCount * gridInfo.rowCount)
+    if (gridInfo.dataColumnCount == 0 || gridInfo.rowCount == 0 ||
+        initialGridCellStates.size() != gridInfo.dataColumnCount * gridInfo.rowCount)
     {
         throw std::runtime_error("GPU cell updater received an invalid grid state.");
     }
@@ -86,8 +87,8 @@ void GpuCellUpdater::Initialize(
 
     m_computeProgram = CreateComputeProgram();
     m_advanceGenerationLocation = glGetUniformLocation(m_computeProgram, "advanceGeneration");
-    m_wordCountLocation = glGetUniformLocation(m_computeProgram, "wordNumber");
-    m_rowCountLocation = glGetUniformLocation(m_computeProgram, "rowNumber");
+    m_dataColumnCountLocation = glGetUniformLocation(m_computeProgram, "dataColumnCount");
+    m_rowCountLocation = glGetUniformLocation(m_computeProgram, "rowCount");
     m_cellSizeLocation = glGetUniformLocation(m_computeProgram, "cellSize");
     m_cellCenterHeightLocation = glGetUniformLocation(m_computeProgram, "cellCenterHeight");
     m_firstCellPositionLocation = glGetUniformLocation(m_computeProgram, "firstCellPosition");
@@ -151,17 +152,18 @@ void GpuCellUpdater::Dispatch(bool advanceGeneration, bool measureTime)
     glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 3, m_indirectCommandBuffer);
 
     glUniform1i(m_advanceGenerationLocation, advanceGeneration ? GL_TRUE : GL_FALSE);
-    glUniform1i(m_wordCountLocation, static_cast<GLint>(m_gridInfo.wordCount));
-    glUniform1i(m_rowCountLocation, static_cast<GLint>(m_gridInfo.rowCount));
+    glUniform1ui(m_dataColumnCountLocation, static_cast<GLuint>(m_gridInfo.dataColumnCount));
+    glUniform1ui(m_rowCountLocation, static_cast<GLuint>(m_gridInfo.rowCount));
     glUniform1f(m_cellSizeLocation, m_gridInfo.cellSize);
     glUniform1f(m_cellCenterHeightLocation, m_gridInfo.cellCenterHeight);
     glUniform2fv(m_firstCellPositionLocation, 1, &m_gridInfo.firstCellPosition.x);
 
-    const GLuint workGroupCount =
-        static_cast<GLuint>((m_gridInfo.rowCount + 63) / 64);
+    const GLuint workGroupCount = static_cast<GLuint>(
+        m_gridInfo.rowCount / 64 + (m_gridInfo.rowCount % 64 != 0 ? 1 : 0)
+    );
     glDispatchCompute(
         workGroupCount,
-        static_cast<GLuint>(m_gridInfo.wordCount),
+        static_cast<GLuint>(m_gridInfo.dataColumnCount),
         1
     );
     glMemoryBarrier(

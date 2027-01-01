@@ -26,17 +26,23 @@ layout(std430, binding = 3) buffer DrawCommand
     uint baseInstanceIndex;
 } drawCommand;
 
+shared uint leftShiftedWords[66];
+shared uint rightShiftedWords[66];
+shared uint shiftOnes[66];
+shared uint shiftTwos[66];
+shared uint rowOnes[66];
+shared uint rowTwos[66];
+
 uniform bool advanceGeneration;
-uniform int wordCount;
-uniform int rowCount;
+uniform uint dataColumnCount;
+uniform uint rowCount;
 uniform float cellSize;
 uniform float cellCenterHeight;
 uniform vec2 firstCellPosition;
 
-uint wordAt(int rowIndex, int wordColumnIndex)
+uint wordAt(uint rowIndex, uint wordColumnIndex)
 {
-    int wrappedWordColumnIndex = (wordColumnIndex + wordCount) % wordCount;
-    return sourceWords[wrappedWordColumnIndex * rowCount + rowIndex];
+    return sourceWords[wordColumnIndex * rowCount + rowIndex];
 }
 
 uint shiftLeft(uint word, uint previousWord)
@@ -49,93 +55,156 @@ uint shiftRight(uint word, uint nextWord)
     return (word >> 1u) | (nextWord << 31u);
 }
 
+uint leftShiftedWord(uint word, uint rowIndex, uint wordColumnIndex)
+{
+    uint previousWordColumnIndex = wordColumnIndex == 0u
+        ? dataColumnCount - 1u
+        : wordColumnIndex - 1u;
+    return shiftLeft(word, wordAt(rowIndex, previousWordColumnIndex));
+}
+
+uint rightShiftedWord(uint word, uint rowIndex, uint wordColumnIndex)
+{
+    uint nextWordColumnIndex = wordColumnIndex + 1u == dataColumnCount
+        ? 0u
+        : wordColumnIndex + 1u;
+    return shiftRight(word, wordAt(rowIndex, nextWordColumnIndex));
+}
+
+void storeRowSums(uint sharedRowIndex, uint centerWord)
+{
+    uint horizontalOneCount =
+        leftShiftedWords[sharedRowIndex] ^ rightShiftedWords[sharedRowIndex];
+    uint horizontalTwoCount =
+        leftShiftedWords[sharedRowIndex] & rightShiftedWords[sharedRowIndex];
+    uint carryToTwos = horizontalOneCount & centerWord;
+
+    shiftOnes[sharedRowIndex] = horizontalOneCount;
+    shiftTwos[sharedRowIndex] = horizontalTwoCount;
+    rowOnes[sharedRowIndex] = horizontalOneCount ^ centerWord;
+    rowTwos[sharedRowIndex] = horizontalTwoCount ^ carryToTwos;
+}
+
 void main()
 {
     // Lanes advance down one word column to access consecutive rows in memory.
     uint rowIndex = gl_GlobalInvocationID.x;
     uint wordColumnIndex = gl_GlobalInvocationID.y;
-    if (wordColumnIndex >= uint(wordCount) || rowIndex >= uint(rowCount))
+    uint localRowIndex = gl_LocalInvocationID.x;
+    uint centerWord = 0u;
+    uint previousCenterWord = 0u;
+    uint nextCenterWord = 0u;
+
+    if (advanceGeneration)
+    {
+        uint tileStartRowIndex = gl_WorkGroupID.x * gl_WorkGroupSize.x;
+        uint sourceRowIndex =
+            (tileStartRowIndex + localRowIndex) % rowCount;
+        uint previousTileRowIndex = tileStartRowIndex == 0u
+            ? rowCount - 1u
+            : tileStartRowIndex - 1u;
+        uint nextTileRowIndex =
+            (tileStartRowIndex + gl_WorkGroupSize.x) % rowCount;
+
+        centerWord = wordAt(sourceRowIndex, wordColumnIndex);
+
+        // Calculate the left- and right-shifted words for the current row and its neighbors.
+        leftShiftedWords[localRowIndex + 1u] =
+            leftShiftedWord(centerWord, sourceRowIndex, wordColumnIndex);
+        rightShiftedWords[localRowIndex + 1u] =
+            rightShiftedWord(centerWord, sourceRowIndex, wordColumnIndex);
+
+        if (localRowIndex == 0u)
+        {
+            previousCenterWord = wordAt(previousTileRowIndex, wordColumnIndex);
+            leftShiftedWords[0] =
+                leftShiftedWord(previousCenterWord, previousTileRowIndex, wordColumnIndex);
+            rightShiftedWords[0] =
+                rightShiftedWord(previousCenterWord, previousTileRowIndex, wordColumnIndex);
+        }
+        if (localRowIndex + 1u == gl_WorkGroupSize.x)
+        {
+            nextCenterWord = wordAt(nextTileRowIndex, wordColumnIndex);
+            uint haloSharedRowIndex = gl_WorkGroupSize.x + 1u;
+            leftShiftedWords[haloSharedRowIndex] =
+                leftShiftedWord(nextCenterWord, nextTileRowIndex, wordColumnIndex);
+            rightShiftedWords[haloSharedRowIndex] =
+                rightShiftedWord(nextCenterWord, nextTileRowIndex, wordColumnIndex);
+        }
+
+        // All shifted words must be available before their horizontal sums are built.
+        barrier();
+
+        storeRowSums(localRowIndex + 1u, centerWord);
+        if (localRowIndex == 0u)
+        {
+            storeRowSums(0u, previousCenterWord);
+        }
+        if (localRowIndex + 1u == gl_WorkGroupSize.x)
+        {
+            storeRowSums(gl_WorkGroupSize.x + 1u, nextCenterWord);
+        }
+
+        // Each lane needs the completed row sums from its neighboring rows.
+        barrier();
+    }
+
+    if (wordColumnIndex >= dataColumnCount || rowIndex >= rowCount)
     {
         return;
     }
 
-    // Each bit in current represents the alive or dead state of one cell.
-    uint current = wordAt(int(rowIndex), int(wordColumnIndex));
     // During initialization, only build the position list without advancing the cell state.
+    uint current;
+    if (advanceGeneration)
+    {
+        current = centerWord;
+    }
+    else
+    {
+        current = wordAt(rowIndex, wordColumnIndex);
+    }
     uint nextWord = current;
     if (advanceGeneration)
     {
-        // Wrap row indices so the grid is toroidal vertically as well.
-        uint previousRowIndex = (rowIndex + uint(rowCount) - 1u) % uint(rowCount);
-        uint nextRowIndex = (rowIndex + 1u) % uint(rowCount);
-        uint above = wordAt(int(previousRowIndex), int(wordColumnIndex));
-        uint aboveLeft = shiftLeft(
-            above,
-            wordAt(int(previousRowIndex), int(wordColumnIndex) - 1)
-        );
-        uint aboveRight = shiftRight(
-            above,
-            wordAt(int(previousRowIndex), int(wordColumnIndex) + 1)
-        );
+        // Add the row bit planes in two stages, carrying into the higher bit planes.
+        uint aboveOnes = rowOnes[localRowIndex];
+        uint currentOnes = shiftOnes[localRowIndex + 1u];
+        uint belowOnes = rowOnes[localRowIndex + 2u];
+        uint aboveTwos = rowTwos[localRowIndex];
+        uint currentTwos = shiftTwos[localRowIndex + 1u];
+        uint belowTwos = rowTwos[localRowIndex + 2u];
 
-        // currentLeft / currentRight: left / right neighbors in the same row.
-        uint currentLeft = shiftLeft(
-            current,
-            wordAt(int(rowIndex), int(wordColumnIndex) - 1)
-        );
-        uint currentRight = shiftRight(
-            current,
-            wordAt(int(rowIndex), int(wordColumnIndex) + 1)
-        );
+        // Combine the above and current rows, carrying into the twos and fours bit planes.
+        uint combinedOnes = aboveOnes ^ currentOnes;
+        uint carryToTwos = aboveOnes & currentOnes;
+        uint combinedTwos = aboveTwos ^ currentTwos ^ carryToTwos;
+        uint combinedFours =
+            (aboveTwos & currentTwos) |
+            (aboveTwos & carryToTwos) |
+            (currentTwos & carryToTwos);
 
-        // below: cell below; belowLeft / belowRight: lower-left / lower-right neighbors.
-        uint below = wordAt(int(nextRowIndex), int(wordColumnIndex));
-        uint belowLeft = shiftLeft(
-            below,
-            wordAt(int(nextRowIndex), int(wordColumnIndex) - 1)
-        );
-        uint belowRight = shiftRight(
-            below,
-            wordAt(int(nextRowIndex), int(wordColumnIndex) + 1)
-        );
+        // Combine the combined row (above + current) with the below row, carrying into the twos and fours bit planes.
+        uint ones = combinedOnes ^ belowOnes;
+        carryToTwos = combinedOnes & belowOnes;
+        uint twos = combinedTwos ^ belowTwos ^ carryToTwos;
+        uint carryFromTwos =
+            (combinedTwos & belowTwos) |
+            (combinedTwos & carryToTwos) |
+            (belowTwos & carryToTwos);
+        uint fours = combinedFours ^ carryFromTwos;
+        uint eights = combinedFours & carryFromTwos;
 
-        // The shift helpers also transfer bits across the boundaries between words.
-
-        // This bitwise counter stores the number of live neighbors at each bit position.
-        // The planes represent binary place values: ones=1, twos=2, fours=4, eights=8.
-        uint ones = 0u;
-        uint twos = 0u;
-        uint fours = 0u;
-        uint eights = 0u;
-        uint neighbors[8] = uint[8](
-            aboveLeft, above, aboveRight,
-            currentLeft, currentRight,
-            belowLeft, below, belowRight);
-
-        for (int neighborIndex = 0; neighborIndex < 8; ++neighborIndex)
-        {
-            // Add the neighbor mask to the counter: two ones carry into the twos plane.
-            uint carryToTwos = ones & neighbors[neighborIndex];
-            ones ^= neighbors[neighborIndex];
-            // Propagate the carry to the next place values.
-            uint carryToFours = twos & carryToTwos;
-            twos ^= carryToTwos;
-            uint carryToEights = fours & carryToFours;
-            fours ^= carryToFours;
-            eights ^= carryToEights;
-        }
-
-        // The four bit planes encode two neighbors as 0010 and three as 0011.
+        // Determine which cells will be alive in the next generation based on the Game of Life rules.
         uint exactlyTwo = (~ones) & twos & (~fours) & (~eights);
         uint exactlyThree = ones & twos & (~fours) & (~eights);
-        // Conway's rules: three neighbors create a live cell; two preserve a live cell.
         nextWord = exactlyThree | (current & exactlyTwo);
-        destinationWords[wordColumnIndex * uint(rowCount) + rowIndex] = nextWord;
+        destinationWords[wordColumnIndex * rowCount + rowIndex] = nextWord;
     }
 
     // Atomically reserve space for this word's live cells.
     // Position 0 is reserved for the grid's zero offset in the VAO.
-    uint liveCellCount = uint(bitCount(nextWord));
+    int liveCellCount = int(bitCount(nextWord));
     uint outputIndex = atomicAdd(drawCommand.instanceCount, liveCellCount) + 1u;
     while (nextWord != 0u)
     {

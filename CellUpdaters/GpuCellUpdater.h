@@ -32,7 +32,7 @@ private:
     GLuint m_timerQuery = 0;
     GLuint m_currentStateIndex = 0;
     GLint m_advanceGenerationLocation = -1;
-    GLint m_wordCountLocation = -1;
+    GLint m_dataColumnCountLocation = -1;
     GLint m_rowCountLocation = -1;
     GLint m_cellSizeLocation = -1;
     GLint m_cellCenterHeightLocation = -1;

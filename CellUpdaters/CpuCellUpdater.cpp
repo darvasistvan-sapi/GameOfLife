@@ -19,8 +19,8 @@ CpuCellUpdater::CpuCellUpdater(
     m_cellStates(initialGridCellStates),
     m_nextCellStates(initialGridCellStates)
 {
-    if (m_gridInfo.wordCount == 0 || m_gridInfo.rowCount == 0 ||
-        m_cellStates.size() != m_gridInfo.wordCount * m_gridInfo.rowCount)
+    if (m_gridInfo.dataColumnCount == 0 || m_gridInfo.rowCount == 0 ||
+        m_cellStates.size() != m_gridInfo.dataColumnCount * m_gridInfo.rowCount)
     {
         throw std::invalid_argument("CPU cell updater received an invalid grid state.");
     }
@@ -31,7 +31,9 @@ void CpuCellUpdater::Advance()
 {
     const auto start = std::chrono::steady_clock::now();
 
-    for (std::size_t wordColumnIndex = 0; wordColumnIndex < m_gridInfo.wordCount; ++wordColumnIndex)
+    for (std::size_t wordColumnIndex = 0;
+         wordColumnIndex < m_gridInfo.dataColumnCount;
+         ++wordColumnIndex)
     {
         for (std::size_t rowIndex = 0; rowIndex < m_gridInfo.rowCount; ++rowIndex)
         {
@@ -78,9 +80,9 @@ std::uint32_t CpuCellUpdater::UpdateWord(std::size_t rowIndex, std::size_t wordC
     const std::size_t nextRowIndex =
         rowIndex + 1 == m_gridInfo.rowCount ? 0 : rowIndex + 1;
     const std::size_t previousWordColumnIndex =
-        wordColumnIndex == 0 ? m_gridInfo.wordCount - 1 : wordColumnIndex - 1;
+        wordColumnIndex == 0 ? m_gridInfo.dataColumnCount - 1 : wordColumnIndex - 1;
     const std::size_t nextWordColumnIndex =
-        wordColumnIndex + 1 == m_gridInfo.wordCount ? 0 : wordColumnIndex + 1;
+        wordColumnIndex + 1 == m_gridInfo.dataColumnCount ? 0 : wordColumnIndex + 1;
 
     const auto getWord = [this](std::size_t sourceRowIndex, std::size_t sourceWordColumnIndex)
     {
@@ -145,7 +147,7 @@ void CpuCellUpdater::RebuildInstancePositions()
     m_instancePositions.clear();
 
     for (std::size_t wordColumnIndex = 0;
-         wordColumnIndex < m_gridInfo.wordCount;
+         wordColumnIndex < m_gridInfo.dataColumnCount;
          ++wordColumnIndex)
     {
         for (std::size_t rowIndex = 0; rowIndex < m_gridInfo.rowCount; ++rowIndex)

@@ -11,7 +11,7 @@
 
 struct CellGridInfo
 {
-    std::size_t wordCount = 0;
+    std::size_t dataColumnCount = 0;
     std::size_t rowCount = 0;
     float cellSize = 0.0f;
     float cellCenterHeight = 0.0f;
